@@ -1,8 +1,8 @@
 
 import "./style.css";
-import { Editor, Node, mergeAttributes } from "@tiptap/core";
-import { NodeSelection } from "@tiptap/pm/state";
-import { CellSelection } from "@tiptap/pm/tables";
+import { Editor, Extension, Node, mergeAttributes } from "@tiptap/core";
+import { NodeSelection, Plugin } from "@tiptap/pm/state";
+import { CellSelection, TableMap } from "@tiptap/pm/tables";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
 import { Table } from "@tiptap/extension-table";
@@ -99,8 +99,6 @@ const ColoredTable = Table.extend({
     };
   },
 
-
-
   renderHTML({ HTMLAttributes }) {
     return [
       "table",
@@ -114,6 +112,239 @@ const ColoredTable = Table.extend({
     ];
   }
 });
+
+
+const InfoboxTableResize = Extension.create({
+  name: "infoboxTableResize",
+  priority: 1000,
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        props: {
+          handleDOMEvents: {
+            mousedown: (view, event) => {
+              const mouse = event as MouseEvent;
+
+              if (!view.dom.classList.contains("resize-cursor")) {
+                return false;
+              }
+
+              const target = document.elementFromPoint(
+                mouse.clientX,
+                mouse.clientY
+              );
+
+              const cell = target?.closest("th, td") as
+                | HTMLTableCellElement
+                | null;
+
+              const table = cell?.closest("table");
+              const infobox = table?.closest(".editor-infobox");
+
+              if (!cell || !table || !infobox) {
+                return false;
+              }
+
+              const rows = Array.from(table.rows);
+              const columnCount = rows[0]?.cells.length ?? 0;
+
+              // Esta extensão trata tabelas simples dentro da infobox.
+              if (
+                columnCount < 2 ||
+                rows.some(
+                  (row) =>
+                    row.cells.length !== columnCount ||
+                    Array.from(row.cells).some(
+                      (item) => item.colSpan !== 1 || item.rowSpan !== 1
+                    )
+                )
+              ) {
+                event.preventDefault();
+                event.stopPropagation();
+                return true;
+              }
+
+              const index = cell.cellIndex;
+              const colgroup = table.querySelector(":scope > colgroup");
+
+              if (!colgroup || colgroup.children.length !== columnCount) {
+                event.preventDefault();
+                event.stopPropagation();
+                return true;
+              }
+
+              const columns = Array.from(
+                colgroup.children
+              ) as HTMLTableColElement[];
+
+              const boxStyle = getComputedStyle(infobox);
+              const availableWidth =
+                infobox.clientWidth -
+                parseFloat(boxStyle.paddingLeft) -
+                parseFloat(boxStyle.paddingRight);
+
+              const tableWidth = table.getBoundingClientRect().width;
+              const minimum = 50;
+              const win = view.dom.ownerDocument.defaultView;
+
+              if (!win || availableWidth < columnCount * minimum) {
+                event.preventDefault();
+                event.stopPropagation();
+                return true;
+              }
+
+              // A borda externa não pode aumentar a largura da tabela.
+              // O redimensionamento permitido ocorre entre colunas adjacentes.
+              const cellRect = cell.getBoundingClientRect();
+              const nearRightEdge = Math.abs(mouse.clientX - cellRect.right) <= 6;
+              const nearLeftEdge = Math.abs(mouse.clientX - cellRect.left) <= 6;
+
+              let leftColumn = -1;
+
+              if (nearRightEdge && index < columnCount - 1) {
+                leftColumn = index;
+              } else if (nearLeftEdge && index > 0) {
+                leftColumn = index - 1;
+              }
+
+              event.preventDefault();
+              event.stopPropagation();
+
+              if (leftColumn < 0) {
+                return true;
+              }
+
+              const scale = tableWidth > 0
+                ? availableWidth / tableWidth
+                : 1;
+
+              const widths: number[] = Array.from(rows[0].cells).map(
+                (item: HTMLTableCellElement) =>
+                  item.getBoundingClientRect().width * scale
+              );
+
+              const initialLeft = widths[leftColumn];
+              const initialRight = widths[leftColumn + 1];
+              const pairWidth = initialLeft + initialRight;
+              const startX = mouse.clientX;
+
+              if (pairWidth < minimum * 2) {
+                return true;
+              }
+
+              const setWidths = (leftWidth: number) => {
+                const constrained = Math.max(
+                  minimum,
+                  Math.min(pairWidth - minimum, leftWidth)
+                );
+
+                widths[leftColumn] = constrained;
+                widths[leftColumn + 1] = pairWidth - constrained;
+
+                columns.forEach((column, i) => {
+                  column.style.width = `${widths[i]}px`;
+                });
+
+                table.style.width = "100%";
+                table.style.minWidth = "0";
+                table.style.maxWidth = "100%";
+                table.style.tableLayout = "fixed";
+              };
+
+              // Normaliza a tabela para o espaço disponível na infobox.
+              columns.forEach((column, i) => {
+                column.style.width = `${widths[i]}px`;
+              });
+
+              table.style.width = "100%";
+              table.style.minWidth = "0";
+              table.style.maxWidth = "100%";
+              table.style.tableLayout = "fixed";
+
+              const move = (moveEvent: MouseEvent) => {
+                setWidths(
+                  initialLeft + moveEvent.clientX - startX
+                );
+              };
+
+              const finish = () => {
+                win.removeEventListener("mousemove", move);
+                win.removeEventListener("mouseup", finish);
+
+                const finalWidths: number[] = widths.map(
+                  (width: number) => Math.round(width)
+                );
+
+                // Corrige diferenças de arredondamento para manter
+                // a soma das colunas igual à largura disponível.
+                finalWidths[columnCount - 1] = Math.max(
+                  minimum,
+                  Math.round(
+                    availableWidth -
+                    finalWidths.slice(0, columnCount - 1).reduce(
+                      (sum: number, width: number) => sum + width,
+                      0
+                    )
+                  )
+                );
+
+                let tablePosition = -1;
+
+                view.state.doc.descendants((node, pos) => {
+                  if (
+                    node.type.name === "table" &&
+                    view.nodeDOM(pos) === table
+                  ) {
+                    tablePosition = pos;
+                    return false;
+                  }
+
+                  return true;
+                });
+
+                if (tablePosition < 0) return;
+
+                const tableNode = view.state.doc.nodeAt(tablePosition);
+
+                if (!tableNode) return;
+
+                const map = TableMap.get(tableNode);
+                const transaction = view.state.tr;
+
+                for (let row = 0; row < map.height; row++) {
+                  for (let col = 0; col < map.width; col++) {
+                    const cellPosition =
+                      tablePosition + 1 + map.map[row * map.width + col];
+
+                    const cellNode = transaction.doc.nodeAt(cellPosition);
+
+                    if (!cellNode) continue;
+
+                    transaction.setNodeMarkup(cellPosition, undefined, {
+                      ...cellNode.attrs,
+                      colwidth: [finalWidths[col]]
+                    });
+                  }
+                }
+
+                if (transaction.docChanged) {
+                  view.dispatch(transaction);
+                }
+              };
+
+              win.addEventListener("mousemove", move);
+              win.addEventListener("mouseup", finish);
+
+              return true;
+            }
+          }
+        }
+      })
+    ];
+  }
+});
+
 
 const ColoredTableCell = TableCell.extend({
   addAttributes() {
@@ -320,6 +551,12 @@ tableToolbar.innerHTML = `
   </button>
   <button type="button" data-table-action="delete-column">
     Excluir coluna
+  </button>
+  <button type="button" data-table-action="merge-cells">
+    Mesclar células
+  </button>
+  <button type="button" data-table-action="split-cell">
+    Dividir célula
   </button>
 
   <div class="table-fill-menu">
@@ -542,11 +779,16 @@ editor = new Editor({
   element: getElement("#rich-editor", HTMLDivElement),
   extensions: [
     StarterKit,
+    InfoboxTableResize,
     Image.configure({
       inline: false,
       allowBase64: false
     }),
-    ColoredTable.configure({ resizable: true }),
+    ColoredTable.configure({
+      resizable: true,
+      cellMinWidth: 50,
+      lastColumnResizable: false
+    }),
     TableRow,
     ColoredTableHeader,
     ColoredTableCell,
@@ -801,6 +1043,14 @@ tableToolbar.querySelectorAll<HTMLButtonElement>(
         editor.chain().focus().deleteColumn().run();
         break;
 
+      case "merge-cells":
+        editor.chain().focus().mergeCells().run();
+        break;
+
+      case "split-cell":
+        editor.chain().focus().splitCell().run();
+        break;
+
       case "delete-table":
         editor.chain().focus().deleteTable().run();
         tableToolbar.hidden = true;
@@ -963,6 +1213,7 @@ insertMenu.hidden = true;
 
 insertMenu.innerHTML = `
   <button type="button" data-insert="image">Imagem</button>
+  <button type="button" data-insert="media-library">Biblioteca de mídia</button>
   <button type="button" data-insert="table">Tabela</button>
   <button type="button" data-insert="blockquote">Citação</button>
   <button type="button" data-insert="separator">Separador</button>
@@ -971,6 +1222,571 @@ insertMenu.innerHTML = `
 `;
 
 document.querySelector(".menu-bar")?.after(insertMenu);
+
+const mediaDialog = document.createElement("dialog");
+mediaDialog.className = "media-dialog";
+
+mediaDialog.innerHTML = `
+  <div class="media-dialog-header">
+    <h2>Biblioteca de mídia</h2>
+    <div class="media-dialog-actions">
+      <button type="button" data-media-upload>Enviar imagem</button>
+      <button type="button" data-media-close aria-label="Fechar">×</button>
+    </div>
+  </div>
+
+  <p class="media-dialog-description">
+  Selecione uma imagem para visualizar, inserir ou excluir.
+</p>
+
+<div class="media-library-controls">
+  <input
+    type="search"
+    data-media-search
+    placeholder="Buscar por nome..."
+    aria-label="Buscar imagens por nome"
+  >
+
+  <select data-media-sort aria-label="Ordenar imagens">
+    <option value="newest">Mais recentes</option>
+    <option value="oldest">Mais antigas</option>
+    <option value="name">Nome (A–Z)</option>
+    <option value="largest">Maior tamanho</option>
+    <option value="smallest">Menor tamanho</option>
+  </select>
+</div>
+
+<div class="media-rename-form" data-media-rename-form hidden>
+  <label for="media-rename-input">Novo nome da imagem</label>
+  <input
+    id="media-rename-input"
+    type="text"
+    data-media-rename-input
+    maxlength="100"
+    placeholder="Ex.: fachada-casa-cultura"
+  >
+  <div class="media-rename-actions">
+    <button type="button" data-media-rename-save>Salvar nome</button>
+    <button type="button" data-media-rename-cancel>Cancelar</button>
+  </div>
+</div>
+
+<div class="media-library-grid" data-media-grid></div>
+
+  <p class="media-library-status" data-media-status></p>
+`;
+document.body.append(mediaDialog);
+
+const mediaPreviewDialog = document.createElement("dialog");
+mediaPreviewDialog.className = "media-preview-dialog";
+
+mediaPreviewDialog.innerHTML = `
+  <div class="media-preview-header">
+    <span data-preview-name></span>
+    <div class="media-preview-actions">
+      <button type="button" data-preview-insert>Inserir no documento</button>
+      <button type="button" data-preview-close>Fechar</button>
+    </div>
+  </div>
+
+  <img data-preview-image alt="Visualização da imagem">
+
+  <p data-preview-info></p>
+`;
+
+document.body.append(mediaPreviewDialog);
+
+const mediaPreviewImage =
+  mediaPreviewDialog.querySelector<HTMLImageElement>(
+    "[data-preview-image]"
+  )!;
+
+const mediaPreviewName =
+  mediaPreviewDialog.querySelector<HTMLSpanElement>(
+    "[data-preview-name]"
+  )!;
+
+const mediaPreviewInfo =
+  mediaPreviewDialog.querySelector<HTMLParagraphElement>(
+    "[data-preview-info]"
+  )!;
+
+let selectedPreviewItem: {
+  name: string;
+  url: string;
+} | null = null;
+
+mediaPreviewDialog
+  .querySelector<HTMLButtonElement>("[data-preview-insert]")!
+  .addEventListener("click", () => {
+    if (!selectedPreviewItem) return;
+
+    editor
+      .chain()
+      .focus()
+      .setImage({
+        src: selectedPreviewItem.url,
+        alt: selectedPreviewItem.name
+      })
+      .run();
+
+    mediaPreviewDialog.close();
+    mediaDialog.close();
+    updatePreview();
+    updateToolbar();
+  });
+
+mediaPreviewDialog
+  .querySelector<HTMLButtonElement>("[data-preview-close]")!
+  .addEventListener("click", () => {
+    mediaPreviewDialog.close();
+  });
+
+const mediaGrid =
+  mediaDialog.querySelector<HTMLDivElement>("[data-media-grid]")!;
+
+const mediaStatus =
+  mediaDialog.querySelector<HTMLParagraphElement>("[data-media-status]")!;
+
+const mediaSearch =
+  mediaDialog.querySelector<HTMLInputElement>("[data-media-search]")!;
+
+const mediaSort =
+  mediaDialog.querySelector<HTMLSelectElement>("[data-media-sort]")!;
+
+const mediaRenameForm =
+  mediaDialog.querySelector<HTMLDivElement>("[data-media-rename-form]")!;
+
+const mediaRenameInput =
+  mediaDialog.querySelector<HTMLInputElement>("[data-media-rename-input]")!;
+
+const mediaRenameSave =
+  mediaDialog.querySelector<HTMLButtonElement>("[data-media-rename-save]")!;
+
+const mediaRenameCancel =
+  mediaDialog.querySelector<HTMLButtonElement>("[data-media-rename-cancel]")!;
+
+let mediaItemToRename: { name: string; url: string } | null = null;
+
+mediaRenameCancel.addEventListener("click", () => {
+  mediaRenameForm.hidden = true;
+  mediaRenameInput.value = "";
+  mediaItemToRename = null;
+  mediaStatus.textContent = "";
+});
+
+
+mediaRenameSave.addEventListener("click", async () => {
+  if (!mediaItemToRename) return;
+
+  const newName = mediaRenameInput.value.trim();
+
+  if (!newName) {
+    mediaStatus.textContent = "Informe um nome para a imagem.";
+    mediaRenameInput.focus();
+    return;
+  }
+
+  try {
+    mediaRenameSave.disabled = true;
+    mediaStatus.textContent = "Renomeando imagem...";
+
+    const response = await fetch(
+      `/api/media/${encodeURIComponent(mediaItemToRename.name)}/rename`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ name: newName })
+      }
+    );
+
+    const result: {
+      success?: boolean;
+      filename?: string;
+      url?: string;
+      error?: string;
+    } = await response.json();
+
+    if (!response.ok || !result.url) {
+      mediaStatus.textContent =
+        result.error ?? "Não foi possível renomear a imagem.";
+      return;
+    }
+
+    const oldUrl = mediaItemToRename.url;
+    const transaction = editor.state.tr;
+
+    editor.state.doc.descendants((node, position) => {
+      if (
+        node.type.name === "image" &&
+        node.attrs.src === oldUrl
+      ) {
+        transaction.setNodeMarkup(position, undefined, {
+          ...node.attrs,
+          src: result.url
+        });
+      }
+    });
+
+    if (transaction.docChanged) {
+      editor.view.dispatch(transaction);
+    }
+
+    const renamedFilename = result.filename;
+
+    mediaRenameForm.hidden = true;
+    mediaRenameInput.value = "";
+    mediaItemToRename = null;
+
+    await openMediaLibrary();
+
+    mediaStatus.textContent = renamedFilename
+      ? `Imagem renomeada para ${renamedFilename}.`
+      : "Imagem renomeada.";
+  } catch (error) {
+    mediaStatus.textContent =
+      error instanceof Error
+        ? error.message
+        : "Não foi possível renomear a imagem.";
+  } finally {
+    mediaRenameSave.disabled = false;
+  }
+});
+
+
+function updateMediaLibraryView(): void {
+  const cards = Array.from(
+    mediaGrid.querySelectorAll<HTMLDivElement>(".media-library-card")
+  );
+
+  const query = mediaSearch.value.trim().toLowerCase();
+  const sortBy = mediaSort.value;
+
+  cards.sort((a, b) => {
+    if (sortBy === "name") {
+      return (a.dataset.mediaName ?? "").localeCompare(
+        b.dataset.mediaName ?? "",
+        "pt-BR"
+      );
+    }
+
+    if (sortBy === "largest") {
+      return Number(b.dataset.mediaSize) - Number(a.dataset.mediaSize);
+    }
+
+    if (sortBy === "smallest") {
+      return Number(a.dataset.mediaSize) - Number(b.dataset.mediaSize);
+    }
+
+    const dateA = Date.parse(a.dataset.mediaUpdated ?? "");
+    const dateB = Date.parse(b.dataset.mediaUpdated ?? "");
+
+    return sortBy === "oldest" ? dateA - dateB : dateB - dateA;
+  });
+
+  let visible = 0;
+
+  for (const card of cards) {
+    const name = card.dataset.mediaName ?? "";
+    const matches = name.includes(query);
+
+    card.hidden = !matches;
+
+    if (matches) visible++;
+
+    mediaGrid.append(card);
+  }
+
+  mediaStatus.textContent = query
+    ? `${visible} de ${cards.length} imagem(ns) encontrada(s).`
+    : `${cards.length} imagem(ns) na biblioteca.`;
+}
+
+mediaSearch.addEventListener("input", updateMediaLibraryView);
+mediaSort.addEventListener("change", updateMediaLibraryView);
+
+mediaDialog
+  .querySelector<HTMLButtonElement>("[data-media-close]")!
+  .addEventListener("click", () => {
+    mediaDialog.close();
+  });
+
+mediaDialog
+  .querySelector<HTMLButtonElement>("[data-media-upload]")!
+  .addEventListener("click", () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/jpeg,image/png,image/webp,image/gif";
+
+    input.addEventListener("change", async () => {
+      const file = input.files?.[0];
+
+      if (!file) return;
+
+      const allowedTypes = [
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "image/gif"
+      ];
+
+      if (!allowedTypes.includes(file.type)) {
+        window.alert("Selecione uma imagem JPG, PNG, WebP ou GIF.");
+        return;
+      }
+
+      if (file.size > 8 * 1024 * 1024) {
+        window.alert("A imagem deve ter no máximo 8 MB.");
+        return;
+      }
+
+      try {
+        mediaStatus.textContent = "Enviando imagem...";
+
+        const base64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+
+          reader.onload = () => {
+            if (typeof reader.result !== "string") {
+              reject(new Error("Não foi possível ler a imagem."));
+              return;
+            }
+
+            resolve(reader.result.split(",")[1] ?? "");
+          };
+
+          reader.onerror = () => {
+            reject(new Error("Erro ao ler o arquivo."));
+          };
+
+          reader.readAsDataURL(file);
+        });
+
+        const response = await fetch("/api/media", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            type: file.type,
+            data: base64
+          })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || typeof result.url !== "string") {
+          throw new Error(result.error || "Falha ao enviar a imagem.");
+        }
+
+        await openMediaLibrary();
+        mediaStatus.textContent = "Imagem enviada. Selecione-a para inserir no documento.";
+      } catch (error) {
+        console.error("Erro ao enviar imagem à biblioteca:", error);
+
+        mediaStatus.textContent =
+          error instanceof Error
+            ? error.message
+            : "Não foi possível enviar a imagem.";
+      }
+    });
+
+    input.click();
+  });
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+async function openMediaLibrary(): Promise<void> {
+  if (!mediaDialog.open) {
+    mediaDialog.showModal();
+  }
+  mediaGrid.replaceChildren();
+  mediaStatus.textContent = "Carregando imagens...";
+
+  try {
+    const response = await fetch("/api/media");
+    const result: {
+      media?: Array<{
+        name: string;
+        url: string;
+        size: number;
+        updatedAt: string;
+      }>;
+      error?: string;
+    } = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || "Não foi possível carregar a biblioteca.");
+    }
+
+    const media = result.media ?? [];
+
+    if (media.length === 0) {
+      mediaStatus.textContent = "A biblioteca ainda não contém imagens.";
+      return;
+    }
+
+    for (const item of media) {
+      const card = document.createElement("div");
+      card.className = "media-library-card";
+      card.dataset.mediaName = item.name.toLowerCase();
+      card.dataset.mediaSize = String(item.size);
+      card.dataset.mediaUpdated = item.updatedAt;
+
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "media-library-item";
+      button.title = `Inserir ${item.name}`;
+
+      const image = document.createElement("img");
+      image.src = item.url;
+      image.alt = item.name;
+      image.loading = "lazy";
+
+      const filename = document.createElement("span");
+      filename.textContent = item.name;
+
+      button.append(image, filename);
+
+      const deleteButton = document.createElement("button");
+      deleteButton.type = "button";
+      deleteButton.className = "media-library-delete";
+      deleteButton.textContent = "Excluir";
+      deleteButton.title = `Excluir ${item.name}`;
+
+      const renameButton = document.createElement("button");
+      renameButton.type = "button";
+      renameButton.className = "media-library-rename";
+      renameButton.textContent = "Renomear";
+      renameButton.title = `Renomear ${item.name}`;
+
+      card.append(button, renameButton, deleteButton);
+
+      renameButton.addEventListener("mousedown", (event) => {
+        event.preventDefault();
+      });
+
+      renameButton.addEventListener("click", () => {
+        mediaItemToRename = {
+          name: item.name,
+          url: item.url
+        };
+
+        mediaRenameInput.value = item.name.replace(/\.[^.]+$/, "");
+        mediaRenameForm.hidden = false;
+        mediaRenameInput.focus();
+        mediaStatus.textContent = `Renomeando: ${item.name}`;
+      });
+
+      deleteButton.addEventListener("mousedown", (event) => {
+        event.preventDefault();
+      });
+
+      deleteButton.addEventListener("click", async () => {
+        const currentHtml = editor.getHTML();
+
+        if (currentHtml.includes(item.url)) {
+          window.alert(
+            "Esta imagem está sendo usada no documento aberto e não pode ser excluída."
+          );
+          return;
+        }
+
+        const draftResponse = await fetch("/api/draft");
+
+        if (!draftResponse.ok) {
+          window.alert(
+            "Não foi possível verificar o rascunho salvo. A imagem não foi excluída."
+          );
+          return;
+        }
+
+        const draft: { content?: string } = await draftResponse.json();
+
+        if (draft.content?.includes(item.url)) {
+          window.alert(
+            "Esta imagem está sendo usada no rascunho salvo e não pode ser excluída."
+          );
+          return;
+        }
+
+        const confirmed = window.confirm(
+          `Deseja excluir permanentemente a imagem "${item.name}"? Esta ação não pode ser desfeita.`
+        );
+
+        if (!confirmed) return;
+
+        try {
+          const response = await fetch(
+            `/api/media/${encodeURIComponent(item.name)}`,
+            { method: "DELETE" }
+          );
+
+          const result: { error?: string } = await response.json();
+
+          if (!response.ok) {
+            throw new Error(result.error || "Não foi possível excluir a imagem.");
+          }
+
+          await openMediaLibrary();
+        } catch (error) {
+          console.error("Erro ao excluir imagem:", error);
+
+          window.alert(
+            error instanceof Error
+              ? error.message
+              : "Não foi possível excluir a imagem."
+          );
+        }
+      });
+
+      button.addEventListener("click", () => {
+        selectedPreviewItem = {
+          name: item.name,
+          url: item.url
+        };
+        mediaPreviewName.textContent = item.name;
+        mediaPreviewImage.src = item.url;
+        mediaPreviewImage.alt = item.name;
+        mediaPreviewInfo.textContent = `Tamanho do arquivo: ${formatFileSize(item.size)}. Carregando dimensões...`;
+
+        mediaPreviewImage.onload = () => {
+          mediaPreviewInfo.textContent =
+            `${mediaPreviewImage.naturalWidth} × ${mediaPreviewImage.naturalHeight} px · ${formatFileSize(item.size)}`;
+        };
+
+        mediaPreviewImage.onerror = () => {
+          mediaPreviewInfo.textContent =
+            `Não foi possível carregar a imagem · ${formatFileSize(item.size)}`;
+        };
+
+        mediaPreviewDialog.showModal();
+      });
+
+      mediaGrid.append(card);
+    }
+
+    updateMediaLibraryView();
+  } catch (error) {
+    console.error("Erro ao carregar a biblioteca:", error);
+    mediaStatus.textContent =
+      error instanceof Error
+        ? error.message
+        : "Não foi possível carregar a biblioteca.";
+  }
+}
 
 document.querySelectorAll<HTMLButtonElement>(".menu-bar button").forEach((button) => {
   button.addEventListener("click", () => {
@@ -990,6 +1806,10 @@ insertMenu.querySelectorAll<HTMLButtonElement>("[data-insert]").forEach((button)
     const action = button.dataset.insert;
 
     switch (action) {
+      case "media-library":
+        void openMediaLibrary();
+        insertMenu.hidden = true;
+        break;
       case "image": {
         const input = document.createElement("input");
         input.type = "file";
@@ -1112,11 +1932,83 @@ insertMenu.querySelectorAll<HTMLButtonElement>("[data-insert]").forEach((button)
             {
               type: "heading",
               attrs: { level: 3 },
-              content: [{ type: "text", text: "Título da informação" }]
+              content: [
+                { type: "text", text: "Título da informação" }
+              ]
             },
             {
-              type: "paragraph",
-              content: [{ type: "text", text: "Escreva aqui as informações." }]
+              type: "table",
+              content: [
+                {
+                  type: "tableRow",
+                  content: [
+                    {
+                      type: "tableHeader",
+                      content: [
+                        {
+                          type: "paragraph",
+                          content: [{ type: "text", text: "Campo" }]
+                        }
+                      ]
+                    },
+                    {
+                      type: "tableHeader",
+                      content: [
+                        {
+                          type: "paragraph",
+                          content: [{ type: "text", text: "Informação" }]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  type: "tableRow",
+                  content: [
+                    {
+                      type: "tableCell",
+                      content: [
+                        {
+                          type: "paragraph",
+                          content: [{ type: "text", text: "Nome" }]
+                        }
+                      ]
+                    },
+                    {
+                      type: "tableCell",
+                      content: [
+                        {
+                          type: "paragraph",
+                          content: [{ type: "text", text: "Escreva aqui" }]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  type: "tableRow",
+                  content: [
+                    {
+                      type: "tableCell",
+                      content: [
+                        {
+                          type: "paragraph",
+                          content: [{ type: "text", text: "Descrição" }]
+                        }
+                      ]
+                    },
+                    {
+                      type: "tableCell",
+                      content: [
+                        {
+                          type: "paragraph",
+                          content: [{ type: "text", text: "Escreva aqui" }]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
             }
           ]
         }).run();

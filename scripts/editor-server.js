@@ -1,6 +1,14 @@
 
 import { createServer } from "node:http";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  readFile,
+  writeFile,
+  readdir,
+  stat,
+  unlink,
+  rename
+} from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 
@@ -49,6 +57,38 @@ const server = createServer(async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
 
   try {
+    if (req.url === "/api/media" && req.method === "GET") {
+      await mkdir(MEDIA_DIRECTORY, { recursive: true });
+
+      const filenames = await readdir(MEDIA_DIRECTORY);
+
+      const media = [];
+
+      for (const filename of filenames) {
+        const filepath = resolve(MEDIA_DIRECTORY, filename);
+        const information = await stat(filepath);
+
+        if (!information.isFile()) continue;
+
+        const extension = filename.split(".").pop()?.toLowerCase();
+
+        if (!["jpg", "jpeg", "png", "webp", "gif"].includes(extension ?? "")) {
+          continue;
+        }
+
+        media.push({
+          name: filename,
+          url: `/media/${encodeURIComponent(filename)}`,
+          size: information.size,
+          updatedAt: information.mtime.toISOString()
+        });
+      }
+
+      media.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+      sendJson(res, 200, { media });
+      return;
+    }
     if (req.url === "/api/media" && req.method === "POST") {
       let data;
 
@@ -139,6 +179,207 @@ const server = createServer(async (req, res) => {
       });
       return;
     }
+
+    const mediaDeleteMatch = req.url.match(
+      /^\/api\/media\/([^/?]+)$/
+    );
+
+    if (mediaDeleteMatch && req.method === "DELETE") {
+      let filename;
+
+      try {
+        filename = decodeURIComponent(mediaDeleteMatch[1]);
+      } catch {
+        sendJson(res, 400, { error: "Nome de arquivo inválido." });
+        return;
+      }
+
+      const allowedFilename =
+        /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[a-z0-9]+(?:-[a-z0-9]+)*)\.(jpg|jpeg|png|webp|gif)$/i;
+
+      if (!allowedFilename.test(filename)) {
+        sendJson(res, 400, { error: "Nome de arquivo inválido." });
+        return;
+      }
+
+      let draftContent = "";
+
+      try {
+        const savedDraft = await readFile(FILE, "utf8");
+        const draft = JSON.parse(savedDraft);
+        draftContent = typeof draft.content === "string"
+          ? draft.content
+          : "";
+      } catch (error) {
+        if (error.code !== "ENOENT") {
+          sendJson(res, 500, {
+            error: "Não foi possível verificar o rascunho salvo."
+          });
+          return;
+        }
+      }
+
+      const imageUrl = `/media/${filename}`;
+
+      if (draftContent.includes(imageUrl)) {
+        sendJson(res, 409, {
+          error: "Esta imagem está sendo usada no rascunho salvo."
+        });
+        return;
+      }
+
+      try {
+        await unlink(resolve(MEDIA_DIRECTORY, filename));
+
+        sendJson(res, 200, { success: true });
+      } catch (error) {
+        if (error.code === "ENOENT") {
+          sendJson(res, 404, { error: "Imagem não encontrada." });
+          return;
+        }
+
+        throw error;
+      }
+
+      return;
+    }
+
+
+    const mediaRenameMatch = req.url.match(
+      /^\/api\/media\/([^/?]+)\/rename$/
+    );
+
+    if (mediaRenameMatch && req.method === "POST") {
+      let oldFilename;
+
+      try {
+        oldFilename = decodeURIComponent(mediaRenameMatch[1]);
+      } catch {
+        sendJson(res, 400, { error: "Nome de arquivo inválido." });
+        return;
+      }
+
+      const allowedFilename =
+        /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[a-z0-9]+(?:-[a-z0-9]+)*)\.(jpg|jpeg|png|webp|gif)$/i;
+
+      if (!allowedFilename.test(oldFilename)) {
+        sendJson(res, 400, { error: "Nome de arquivo inválido." });
+        return;
+      }
+
+      let data;
+
+      try {
+        data = JSON.parse(await readRequestBody(req));
+      } catch (error) {
+        sendJson(res, 400, { error: "Dados de renomeação inválidos." });
+        return;
+      }
+
+      if (!data || typeof data.name !== "string") {
+        sendJson(res, 400, { error: "Informe o novo nome da imagem." });
+        return;
+      }
+
+      const extension = oldFilename.split(".").pop().toLowerCase();
+      const baseName = data.name
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+
+      if (!baseName || baseName.length > 100) {
+        sendJson(res, 400, {
+          error: "Use um nome de 1 a 100 caracteres válidos."
+        });
+        return;
+      }
+
+      const newFilename = `${baseName}.${extension}`;
+
+      if (newFilename === oldFilename) {
+        sendJson(res, 200, {
+          success: true,
+          filename: newFilename,
+          url: `/media/${newFilename}`
+        });
+        return;
+      }
+
+      const oldPath = resolve(MEDIA_DIRECTORY, oldFilename);
+      const newPath = resolve(MEDIA_DIRECTORY, newFilename);
+
+      try {
+        await stat(oldPath);
+      } catch (error) {
+        if (error.code === "ENOENT") {
+          sendJson(res, 404, { error: "Imagem não encontrada." });
+          return;
+        }
+        throw error;
+      }
+
+      try {
+        await stat(newPath);
+        sendJson(res, 409, {
+          error: "Já existe uma imagem com esse nome."
+        });
+        return;
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
+
+      let savedDraft = null;
+
+      try {
+        const content = await readFile(FILE, "utf8");
+        savedDraft = JSON.parse(content);
+      } catch (error) {
+        if (error.code !== "ENOENT") {
+          sendJson(res, 500, {
+            error: "Não foi possível ler o rascunho salvo."
+          });
+          return;
+        }
+      }
+
+      const oldUrl = `/media/${oldFilename}`;
+      const newUrl = `/media/${newFilename}`;
+
+      if (savedDraft && typeof savedDraft.content === "string") {
+        savedDraft.content = savedDraft.content.split(oldUrl).join(newUrl);
+      }
+
+      try {
+        await rename(oldPath, newPath);
+
+        if (savedDraft) {
+          savedDraft.updatedAt = new Date().toISOString();
+          await writeFile(
+            FILE,
+            JSON.stringify(savedDraft, null, 2) + "\n",
+            "utf8"
+          );
+        }
+      } catch (error) {
+        try {
+          await rename(newPath, oldPath);
+        } catch {
+          // Mantém o erro original para diagnóstico.
+        }
+        throw error;
+      }
+
+      sendJson(res, 200, {
+        success: true,
+        filename: newFilename,
+        url: newUrl
+      });
+      return;
+    }
+
 
     if (req.url !== "/api/draft") {
       sendJson(res, 404, { error: "Rota não encontrada." });
