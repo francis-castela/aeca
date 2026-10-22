@@ -1,9 +1,9 @@
 
 import "./style.css";
-import { Editor } from "@tiptap/core";
-import { TextSelection } from "@tiptap/pm/state";
+import { Editor, Node, mergeAttributes } from "@tiptap/core";
+import { NodeSelection } from "@tiptap/pm/state";
+import { CellSelection } from "@tiptap/pm/tables";
 import StarterKit from "@tiptap/starter-kit";
-import { Node } from "@tiptap/core";
 import Image from "@tiptap/extension-image";
 import { Table } from "@tiptap/extension-table";
 import TableRow from "@tiptap/extension-table-row";
@@ -73,6 +73,99 @@ const Infobox = Node.create({
   }
 });
 
+
+const ColoredTable = Table.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+
+      headerBackground: {
+        default: "#eee4da",
+        parseHTML: (element) =>
+          element.getAttribute("data-header-background") || "#eee4da",
+        renderHTML: (attributes) => ({
+          "data-header-background": attributes.headerBackground
+        })
+      },
+
+      bodyBackground: {
+        default: "#fffdf9",
+        parseHTML: (element) =>
+          element.getAttribute("data-body-background") || "#fffdf9",
+        renderHTML: (attributes) => ({
+          "data-body-background": attributes.bodyBackground
+        })
+      }
+    };
+  },
+
+
+
+  renderHTML({ HTMLAttributes }) {
+    return [
+      "table",
+      mergeAttributes(HTMLAttributes, {
+        "data-header-background":
+          HTMLAttributes["data-header-background"] || "#eee4da",
+        "data-body-background":
+          HTMLAttributes["data-body-background"] || "#fffdf9"
+      }),
+      ["tbody", 0]
+    ];
+  }
+});
+
+const ColoredTableCell = TableCell.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+
+      backgroundColor: {
+        default: null,
+
+        parseHTML: (element) =>
+          element.getAttribute("data-background-color"),
+
+        renderHTML: (attributes) => {
+          if (!attributes.backgroundColor) {
+            return {};
+          }
+
+          return {
+            "data-background-color": attributes.backgroundColor,
+            style: `background-color: ${attributes.backgroundColor}`
+          };
+        }
+      }
+    };
+  }
+});
+
+const ColoredTableHeader = TableHeader.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+
+      backgroundColor: {
+        default: null,
+
+        parseHTML: (element) =>
+          element.getAttribute("data-background-color"),
+
+        renderHTML: (attributes) => {
+          if (!attributes.backgroundColor) {
+            return {};
+          }
+
+          return {
+            "data-background-color": attributes.backgroundColor,
+            style: `background-color: ${attributes.backgroundColor}`
+          };
+        }
+      }
+    };
+  }
+});
 
 function getElement<T extends HTMLElement>(
   selector: string,
@@ -202,6 +295,85 @@ infoboxToolbar.innerHTML = `
 
 document.querySelector(".editor-workspace")?.prepend(infoboxToolbar);
 
+const tableToolbar = document.createElement("div");
+tableToolbar.className = "table-toolbar";
+tableToolbar.setAttribute("role", "toolbar");
+tableToolbar.setAttribute("aria-label", "Ações da tabela");
+tableToolbar.hidden = true;
+
+
+tableToolbar.innerHTML = `
+  <button type="button" data-table-action="add-row-before">
+    Inserir linha acima
+  </button>
+  <button type="button" data-table-action="add-row-after">
+    Inserir linha abaixo
+  </button>
+  <button type="button" data-table-action="add-column-before">
+    Inserir coluna à esquerda
+  </button>
+  <button type="button" data-table-action="add-column-after">
+    Inserir coluna à direita
+  </button>
+  <button type="button" data-table-action="delete-row">
+    Excluir linha
+  </button>
+  <button type="button" data-table-action="delete-column">
+    Excluir coluna
+  </button>
+
+  <div class="table-fill-menu">
+  <button
+    type="button"
+    data-table-fill-toggle
+    aria-label="Cor de preenchimento"
+    title="Cor de preenchimento"
+  >
+    <span class="table-fill-icon">▰</span>
+    <span>Preenchimento</span>
+    <span>▾</span>
+  </button>
+
+  <div class="table-fill-palette" data-table-fill-palette hidden>
+    <span class="table-fill-heading">Cores padrão</span>
+
+    <button type="button" data-fill-clear class="table-fill-clear"><span class="table-fill-clear-swatch"></span>Sem cor</button>
+
+    <div class="table-fill-colors">
+      <button type="button" data-fill-color="#5F1C25" style="--swatch:#5F1C25" aria-label="Vinho"></button>
+      <button type="button" data-fill-color="#7B3039" style="--swatch:#7B3039" aria-label="Vinho claro"></button>
+      <button type="button" data-fill-color="#A65D63" style="--swatch:#A65D63" aria-label="Rosé escuro"></button>
+      <button type="button" data-fill-color="#D8B8B8" style="--swatch:#D8B8B8" aria-label="Rosé"></button>
+      <button type="button" data-fill-color="#F2E3E1" style="--swatch:#F2E3E1" aria-label="Rosé suave"></button>
+
+      <button type="button" data-fill-color="#FFFFFF" style="--swatch:#FFFFFF" aria-label="Branco"></button>
+      <button type="button" data-fill-color="#FDF8F3" style="--swatch:#FDF8F3" aria-label="Fundo do site"></button>
+      <button type="button" data-fill-color="#EEE4DA" style="--swatch:#EEE4DA" aria-label="Areia"></button>
+      <button type="button" data-fill-color="#D9CEC5" style="--swatch:#D9CEC5" aria-label="Bege"></button>
+      <button type="button" data-fill-color="#7C6C64" style="--swatch:#7C6C64" aria-label="Taupe"></button>
+
+      <button type="button" data-fill-color="#E2EBDD" style="--swatch:#E2EBDD" aria-label="Verde suave"></button>
+      <button type="button" data-fill-color="#DDE8EF" style="--swatch:#DDE8EF" aria-label="Azul suave"></button>
+      <button type="button" data-fill-color="#F4E5C8" style="--swatch:#F4E5C8" aria-label="Amarelo suave"></button>
+      <button type="button" data-fill-color="#EADCF0" style="--swatch:#EADCF0" aria-label="Lilás suave"></button>
+      <button type="button" data-fill-color="#F3DCD2" style="--swatch:#F3DCD2" aria-label="Pêssego"></button>
+    </div>
+
+    <label class="table-fill-custom">
+      Cor personalizada
+      <input type="color" data-fill-custom value="#5F1C25" />
+    </label>
+  </div>
+</div>
+
+  <button type="button" data-table-action="delete-table">
+    Excluir tabela
+  </button>
+`;
+
+
+document.querySelector(".editor-workspace")?.prepend(tableToolbar);
+
 
 let saveSequence = 0;
 let zoom = 100;
@@ -267,22 +439,47 @@ function updateZoom(): void {
 
 let activeInfoboxPosition: number | null = null;
 
+
 function updateInfoboxToolbar(): void {
   activeInfoboxPosition = null;
 
   const { selection } = editor.state;
-  const { $from } = selection;
 
-  for (let depth = $from.depth; depth > 0; depth--) {
-    const node = $from.node(depth);
+  if (
+    selection instanceof NodeSelection &&
+    selection.node.type.name === "infobox"
+  ) {
+    activeInfoboxPosition = selection.from;
+  } else {
+    const { $from } = selection;
 
-    if (node.type.name === "infobox") {
-      activeInfoboxPosition = $from.before(depth);
-      break;
+    for (let depth = $from.depth; depth > 0; depth--) {
+      const node = $from.node(depth);
+
+      if (node.type.name === "infobox") {
+        activeInfoboxPosition = $from.before(depth);
+        break;
+      }
     }
   }
 
   infoboxToolbar.hidden = activeInfoboxPosition === null;
+}
+
+function updateTableToolbar(): void {
+  const { selection } = editor.state;
+  const { $from } = selection;
+
+  let insideTable = false;
+
+  for (let depth = $from.depth; depth > 0; depth--) {
+    if ($from.node(depth).type.name === "table") {
+      insideTable = true;
+      break;
+    }
+  }
+
+  tableToolbar.hidden = !insideTable;
 }
 
 function debugInfobox(): void {
@@ -349,12 +546,10 @@ editor = new Editor({
       inline: false,
       allowBase64: false
     }),
-    Table.configure({
-      resizable: true
-    }),
+    ColoredTable.configure({ resizable: true }),
     TableRow,
-    TableHeader,
-    TableCell,
+    ColoredTableHeader,
+    ColoredTableCell,
     Callout,
     Infobox
   ],
@@ -363,15 +558,43 @@ editor = new Editor({
     scheduleSave();
     updateToolbar();
     updateInfoboxToolbar();
+    updateTableToolbar();
   },
   onSelectionUpdate: () => {
     updateToolbar();
     updateInfoboxToolbar();
+    updateTableToolbar();
   },
   editorProps: {
     attributes: {
       class: "tiptap-content",
       spellcheck: "true"
+    },
+    handleClickOn(view, position, node, nodePosition, event, direct) {
+      if (!direct || node.type.name !== "infobox") {
+        return false;
+      }
+
+      const target = event.target;
+
+      if (!(target instanceof HTMLElement)) {
+        return false;
+      }
+
+      const infobox = target.closest(".editor-infobox");
+
+      if (!infobox || target.closest("h3, p, img")) {
+        return false;
+      }
+
+      view.dispatch(
+        view.state.tr.setSelection(
+          NodeSelection.create(view.state.doc, nodePosition)
+        )
+      );
+
+      updateInfoboxToolbar();
+      return true;
     }
   }
 });
@@ -542,6 +765,175 @@ infoboxToolbar.querySelectorAll<HTMLButtonElement>(
 });
 
 
+tableToolbar.querySelectorAll<HTMLButtonElement>(
+  "[data-table-action]"
+).forEach((button) => {
+  button.addEventListener("mousedown", (event) => {
+    // Impede que o clique retire o foco da célula selecionada.
+    event.preventDefault();
+  });
+
+  button.addEventListener("click", () => {
+    const action = button.dataset.tableAction;
+
+    switch (action) {
+      case "add-row-before":
+        editor.chain().focus().addRowBefore().run();
+        break;
+
+      case "add-row-after":
+        editor.chain().focus().addRowAfter().run();
+        break;
+
+      case "add-column-before":
+        editor.chain().focus().addColumnBefore().run();
+        break;
+
+      case "add-column-after":
+        editor.chain().focus().addColumnAfter().run();
+        break;
+
+      case "delete-row":
+        editor.chain().focus().deleteRow().run();
+        break;
+
+      case "delete-column":
+        editor.chain().focus().deleteColumn().run();
+        break;
+
+      case "delete-table":
+        editor.chain().focus().deleteTable().run();
+        tableToolbar.hidden = true;
+        break;
+    }
+
+    updateTableToolbar();
+  });
+});
+
+
+
+const fillToggle = tableToolbar.querySelector<HTMLButtonElement>(
+  "[data-table-fill-toggle]"
+);
+
+const fillPalette = tableToolbar.querySelector<HTMLDivElement>(
+  "[data-table-fill-palette]"
+);
+
+const customColorInput = tableToolbar.querySelector<HTMLInputElement>(
+  "[data-fill-custom]"
+);
+
+function applyCellBackground(color: string | null): void {
+  const { state, view } = editor;
+  const { selection } = state;
+  const cells: Array<{ pos: number }> = [];
+
+  if (selection instanceof CellSelection) {
+    selection.forEachCell((node, pos) => {
+      cells.push({ pos });
+    });
+  } else {
+    const { $from } = selection;
+
+    for (let depth = $from.depth; depth > 0; depth--) {
+      const node = $from.node(depth);
+
+      if (
+        node.type.name === "tableCell" ||
+        node.type.name === "tableHeader"
+      ) {
+        cells.push({
+          pos: $from.before(depth)
+        });
+        break;
+      }
+    }
+  }
+
+  if (cells.length === 0) return;
+
+  let transaction = state.tr;
+
+  for (const cell of cells) {
+    const currentNode = transaction.doc.nodeAt(cell.pos);
+
+    if (
+      !currentNode ||
+      (currentNode.type.name !== "tableCell" &&
+        currentNode.type.name !== "tableHeader")
+    ) {
+      continue;
+    }
+
+    transaction = transaction.setNodeMarkup(
+      cell.pos,
+      undefined,
+      {
+        ...currentNode.attrs,
+        backgroundColor: color
+      }
+    );
+  }
+
+  if (transaction.docChanged) {
+    view.dispatch(transaction);
+  }
+}
+
+fillToggle?.addEventListener("mousedown", (event) => {
+  event.preventDefault();
+});
+
+fillToggle?.addEventListener("click", () => {
+  if (!fillPalette) return;
+  fillPalette.hidden = !fillPalette.hidden;
+});
+
+tableToolbar.querySelectorAll<HTMLButtonElement>(
+  "[data-fill-color]"
+).forEach((button) => {
+  button.addEventListener("mousedown", (event) => {
+    event.preventDefault();
+  });
+
+  button.addEventListener("click", () => {
+    const color = button.dataset.fillColor;
+
+    if (!color) return;
+
+    applyCellBackground(color);
+
+    if (fillPalette) fillPalette.hidden = true;
+  });
+});
+
+customColorInput?.addEventListener("change", () => {
+  applyCellBackground(customColorInput.value);
+
+  if (fillPalette) fillPalette.hidden = true;
+});
+
+const clearFillButton =
+  tableToolbar.querySelector<HTMLButtonElement>(
+    "[data-fill-clear]"
+  );
+
+clearFillButton?.addEventListener("mousedown", (event) => {
+  event.preventDefault();
+});
+
+clearFillButton?.addEventListener("click", () => {
+  applyCellBackground(null);
+
+  if (fillPalette) {
+    fillPalette.hidden = true;
+  }
+});
+
+
+
 styleSelect.addEventListener("change", () => {
   applyBlockStyle(styleSelect.value);
 });
@@ -694,7 +1086,7 @@ insertMenu.querySelectorAll<HTMLButtonElement>("[data-insert]").forEach((button)
         editor.chain().focus().insertTable({
           rows: 3,
           cols: 3,
-          withHeaderRow: true
+          withHeaderRow: false
         }).run();
         break;
 
