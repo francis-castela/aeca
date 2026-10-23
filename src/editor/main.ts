@@ -1,15 +1,124 @@
 
 import "./style.css";
 import { Editor, Extension, Node, mergeAttributes } from "@tiptap/core";
-import { NodeSelection, Plugin } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, PluginKey } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { CellSelection, TableMap } from "@tiptap/pm/tables";
 import StarterKit from "@tiptap/starter-kit";
+import Underline from "@tiptap/extension-underline";
+import TextAlign from "@tiptap/extension-text-align";
 import Image from "@tiptap/extension-image";
 import { Table } from "@tiptap/extension-table";
 import TableRow from "@tiptap/extension-table-row";
 import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
+import Link from "@tiptap/extension-link";
 
+let showFormattingMarks = false;
+
+const FormattingMarks = Extension.create({
+  name: "formattingMarks",
+
+  addProseMirrorPlugins() {
+    const key = new PluginKey("formattingMarks");
+
+    return [
+      new Plugin({
+        key,
+
+        props: {
+          decorations(state) {
+            if (!showFormattingMarks) {
+              return DecorationSet.empty;
+            }
+
+            const decorations: Decoration[] = [];
+
+            state.doc.descendants((node, position) => {
+              if (!node.isText || !node.text) return;
+
+              for (let index = 0; index < node.text.length; index++) {
+                const character = node.text[index];
+
+                if (character === " ") {
+                  decorations.push(
+                    Decoration.widget(
+                      position + index,
+                      () => {
+                        const marker = document.createElement("span");
+                        marker.className = "formatting-space";
+                        marker.textContent = "·";
+                        marker.setAttribute("aria-hidden", "true");
+                        return marker;
+                      },
+                      { side: 1 }
+                    )
+                  );
+                }
+
+                if (character === "\t") {
+                  decorations.push(
+                    Decoration.widget(
+                      position + index,
+                      () => {
+                        const marker = document.createElement("span");
+                        marker.className = "formatting-tab";
+                        marker.textContent = "→";
+                        marker.setAttribute("aria-hidden", "true");
+                        return marker;
+                      },
+                      { side: 1 }
+                    )
+                  );
+                }
+              }
+            });
+
+            state.doc.descendants((node, position) => {
+              if (node.type.name === "hardBreak") {
+                decorations.push(
+                  Decoration.widget(
+                    position + node.nodeSize,
+                    () => {
+                      const marker = document.createElement("span");
+                      marker.className = "formatting-linebreak";
+                      marker.textContent = "↵";
+                      marker.setAttribute("aria-hidden", "true");
+                      return marker;
+                    },
+                    { side: -1 }
+                  )
+                );
+
+                return;
+              }
+
+              if (!node.isBlock || node.isText) return;
+
+              if (node.type.name === "paragraph" || node.type.name === "heading") {
+                decorations.push(
+                  Decoration.widget(
+                    position + node.nodeSize - 1,
+                    () => {
+                      const marker = document.createElement("span");
+                      marker.className = "formatting-paragraph";
+                      marker.textContent = "¶";
+                      marker.setAttribute("aria-hidden", "true");
+                      return marker;
+                    },
+                    { side: -1 }
+                  )
+                );
+              }
+            });
+
+            return DecorationSet.create(state.doc, decorations);
+          }
+        }
+      })
+    ];
+  }
+});
 
 type Draft = {
   title: string;
@@ -35,6 +144,71 @@ const Callout = Node.create({
   }
 });
 
+const Card = Node.create({
+  name: "card",
+  group: "block",
+  content: "block+",
+  defining: true,
+
+  parseHTML() {
+    return [{ tag: 'div[data-card="true"]' }];
+  },
+
+  renderHTML() {
+    return [
+      "div",
+      { "data-card": "true", class: "editor-card" },
+      0
+    ];
+  }
+});
+
+const CardGrid = Node.create({
+  name: "cardGrid",
+  group: "block",
+  content: "card+",
+  defining: true,
+
+  parseHTML() {
+    return [{ tag: 'div[data-card-grid="true"]' }];
+  },
+
+  renderHTML() {
+    return [
+      "div",
+      { "data-card-grid": "true", class: "editor-card-grid" },
+      0
+    ];
+  }
+});
+
+const PhotoGallery = Node.create({
+  name: "photoGallery",
+  group: "block",
+  content: "image*",
+  defining: true,
+  isolating: true,
+
+  parseHTML() {
+    return [
+      {
+        tag: 'div[data-photo-gallery="true"]'
+      }
+    ];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return [
+      "div",
+      {
+        ...HTMLAttributes,
+        "data-photo-gallery": "true",
+        class: "editor-photo-gallery"
+      },
+      0
+    ];
+  }
+});
 
 const Infobox = Node.create({
   name: "infobox",
@@ -142,8 +316,189 @@ const InfoboxTableResize = Extension.create({
               const table = cell?.closest("table");
               const infobox = table?.closest(".editor-infobox");
 
-              if (!cell || !table || !infobox) {
+              if (!cell || !table) {
                 return false;
+              }
+
+              if (!infobox) {
+                const rows = Array.from(table.rows);
+                const columnCount = rows[0]?.cells.length ?? 0;
+                const content = view.dom.closest(
+                  ".document"
+                ) as HTMLElement | null;
+
+                if (
+                  !content ||
+                  columnCount < 2 ||
+                  rows.some(
+                    (row) =>
+                      row.cells.length !== columnCount ||
+                      Array.from(row.cells).some(
+                        (item) => item.colSpan !== 1 || item.rowSpan !== 1
+                      )
+                  )
+                ) {
+                  return false;
+                }
+
+                const colgroup = table.querySelector(":scope > colgroup");
+
+                if (!colgroup || colgroup.children.length !== columnCount) {
+                  return false;
+                }
+
+                const columns = Array.from(
+                  colgroup.children
+                ) as HTMLTableColElement[];
+
+                const cellRect = cell.getBoundingClientRect();
+                const nearRightEdge =
+                  Math.abs(mouse.clientX - cellRect.right) <= 6;
+                const nearLeftEdge =
+                  Math.abs(mouse.clientX - cellRect.left) <= 6;
+
+                let leftColumn = -1;
+
+                if (nearRightEdge && cell.cellIndex < columnCount - 1) {
+                  leftColumn = cell.cellIndex;
+                } else if (nearLeftEdge && cell.cellIndex > 0) {
+                  leftColumn = cell.cellIndex - 1;
+                }
+
+                if (leftColumn < 0) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  return true;
+                }
+
+                const win = view.dom.ownerDocument.defaultView;
+                const contentStyle = getComputedStyle(content);
+                const availableWidth =
+                  content.clientWidth -
+                  parseFloat(contentStyle.paddingLeft) -
+                  parseFloat(contentStyle.paddingRight) -
+                  2;
+                const tableWidth = table.getBoundingClientRect().width;
+                const minimum = 50;
+
+                if (!win || availableWidth < columnCount * minimum || tableWidth <= 0) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  return true;
+                }
+
+                const scale = availableWidth / tableWidth;
+                const widths: number[] = rows[0].cells.length
+                  ? Array.from(rows[0].cells).map(
+                    (item) => item.getBoundingClientRect().width * scale
+                  )
+                  : [];
+
+                const initialLeft = widths[leftColumn];
+                const initialRight = widths[leftColumn + 1];
+                const pairWidth = initialLeft + initialRight;
+                const startX = mouse.clientX;
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                if (pairWidth < minimum * 2) {
+                  return true;
+                }
+
+                const setWidths = (leftWidth: number) => {
+                  const constrained = Math.max(
+                    minimum,
+                    Math.min(pairWidth - minimum, leftWidth)
+                  );
+
+                  widths[leftColumn] = constrained;
+                  widths[leftColumn + 1] = pairWidth - constrained;
+
+                  columns.forEach((column, index) => {
+                    column.style.width = `${widths[index]}px`;
+                  });
+
+                  table.style.width = `${availableWidth}px`;
+                  table.style.maxWidth = "100%";
+                  table.style.minWidth = "0";
+                  table.style.tableLayout = "fixed";
+                };
+
+                columns.forEach((column, index) => {
+                  column.style.width = `${widths[index]}px`;
+                });
+
+                table.style.width = `${availableWidth}px`;
+                table.style.maxWidth = "100%";
+                table.style.minWidth = "0";
+                table.style.tableLayout = "fixed";
+
+                const move = (moveEvent: MouseEvent) => {
+                  setWidths(initialLeft + moveEvent.clientX - startX);
+                };
+
+                const finish = () => {
+                  win.removeEventListener("mousemove", move);
+                  win.removeEventListener("mouseup", finish);
+
+                  const finalWidths = widths.map((width) => Math.round(width));
+
+                  const previousColumnsWidth = finalWidths
+                    .slice(0, columnCount - 1)
+                    .reduce((sum, width) => sum + width, 0);
+
+                  finalWidths[columnCount - 1] = Math.round(
+                    availableWidth - previousColumnsWidth
+                  );
+
+                  if (finalWidths[columnCount - 1] < minimum) {
+                    return;
+                  }
+
+                  let tablePosition = -1;
+
+                  view.state.doc.descendants((node, pos) => {
+                    if (node.type.name === "table" && view.nodeDOM(pos) === table) {
+                      tablePosition = pos;
+                      return false;
+                    }
+
+                    return true;
+                  });
+
+                  if (tablePosition < 0) return;
+
+                  const tableNode = view.state.doc.nodeAt(tablePosition);
+                  if (!tableNode) return;
+
+                  const map = TableMap.get(tableNode);
+                  const transaction = view.state.tr;
+
+                  for (let row = 0; row < map.height; row++) {
+                    for (let col = 0; col < map.width; col++) {
+                      const cellPosition =
+                        tablePosition + 1 + map.map[row * map.width + col];
+
+                      const cellNode = transaction.doc.nodeAt(cellPosition);
+                      if (!cellNode) continue;
+
+                      transaction.setNodeMarkup(cellPosition, undefined, {
+                        ...cellNode.attrs,
+                        colwidth: [finalWidths[col]]
+                      });
+                    }
+                  }
+
+                  if (transaction.docChanged) {
+                    view.dispatch(transaction);
+                  }
+                };
+
+                win.addEventListener("mousemove", move);
+                win.addEventListener("mouseup", finish);
+
+                return true;
               }
 
               const rows = Array.from(table.rows);
@@ -431,16 +786,6 @@ app.innerHTML = `
     </div>
   </header>
 
-  <nav class="menu-bar" aria-label="Menu principal">
-    <button type="button" data-menu="arquivo">Arquivo</button>
-    <button type="button" data-menu="editar">Editar</button>
-    <button type="button" data-menu="exibir">Exibir</button>
-    <button type="button" data-menu="inserir">Inserir</button>
-    <button type="button" data-menu="formatar">Formatar</button>
-    <button type="button" data-menu="ferramentas">Ferramentas</button>
-    <button type="button" data-menu="ajuda">Ajuda</button>
-  </nav>
-
   <section class="toolbar" aria-label="Barra de ferramentas">
     <div class="toolbar-group">
       <button type="button" class="tool-button" data-action="undo" title="Desfazer">↶</button>
@@ -460,18 +805,75 @@ app.innerHTML = `
 
     <span class="toolbar-divider"></span>
 
-    <div class="toolbar-group formatting-tools">
+<div class="toolbar-group">
+  <button
+    type="button"
+    class="insert-menu-button"
+    id="insert-menu-button"
+    aria-expanded="false"
+    aria-haspopup="true"
+  >
+    Inserir
+  </button>
+</div>
+
+<span class="toolbar-divider"></span>
+
+<div class="toolbar-group formatting-tools">
+    
       <button type="button" class="tool-button" data-action="bold" title="Negrito"><strong>B</strong></button>
       <button type="button" class="tool-button italic-tool" data-action="italic" title="Itálico">I</button>
-      <button type="button" class="tool-button underline-tool" data-action="strike" title="Tachado">S</button>
-    </div>
+      <button type="button" class="tool-button" data-action="underline" title="Sublinhado"><u>U</u></button>
+      <button type="button" class="tool-button" data-action="strike" title="Tachado"><s>S</s></button>
+      <button type="button" class="tool-button" data-action="link" title="Inserir ou editar link" aria-label="Inserir ou editar link">
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M10 13a5 5 0 0 0 7.07 0l3-3A5 5 0 0 0 13 2.93l-1.72 1.72M14 11a5 5 0 0 0-7.07 0l-3 3A5 5 0 0 0 11 21.07l1.72-1.72"/>
+  </svg>
+</button>
+      <button type="button" class="tool-button" id="toggle-formatting-marks" title="Mostrar ou ocultar caracteres não imprimíveis" aria-label="Mostrar caracteres não imprimíveis" aria-pressed="false">¶</button>
+</div>
 
     <span class="toolbar-divider"></span>
 
     <div class="toolbar-group">
-      <button type="button" class="tool-button" data-action="bulletList" title="Lista com marcadores">☷</button>
-      <button type="button" class="tool-button" data-action="orderedList" title="Lista numerada">1.</button>
+      <button type="button" class="tool-button list-icon" data-action="bulletList" title="Lista com marcadores">
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="4" cy="6" r="1.5" fill="currentColor"/>
+    <circle cx="4" cy="12" r="1.5" fill="currentColor"/>
+    <circle cx="4" cy="18" r="1.5" fill="currentColor"/>
+    <path d="M9 6h12M9 12h12M9 18h12"/>
+  </svg>
+</button>
+<button type="button" class="tool-button list-icon" data-action="orderedList" title="Lista numerada">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M4 5h1v3M4 8h2M4 11.5h2l-2 2h2"/>
+    <path d="M10 6h10M10 12h10M10 18h10"/>
+  </svg>
+</button>
       <button type="button" class="tool-button" data-action="blockquote" title="Citação">❞</button>
+      <button type="button" class="tool-button align-icon" data-action="alignLeft" title="Alinhar à esquerda">
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M3 6h7M3 10h18M3 14h7M3 18h18" />
+  </svg>
+</button>
+
+<button type="button" class="tool-button align-icon" data-action="alignCenter" title="Centralizar">
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M8 6h8M3 10h18M8 14h8M3 18h18" />
+  </svg>
+</button>
+
+<button type="button" class="tool-button align-icon" data-action="alignRight" title="Alinhar à direita">
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M14 6h7M3 10h18M14 14h7M3 18h18" />
+  </svg>
+</button>
+
+<button type="button" class="tool-button align-icon" data-action="alignJustify" title="Justificar">
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M3 6h18M3 10h18M3 14h18M3 18h18" />
+  </svg>
+</button>
     </div>
   </section>
 
@@ -518,13 +920,33 @@ infoboxToolbar.setAttribute("aria-label", "Ações da infobox");
 infoboxToolbar.hidden = true;
 
 infoboxToolbar.innerHTML = `
-  <button type="button" data-infobox-action="image">Inserir imagem</button>
-  <button type="button" data-infobox-action="left">Mover à esquerda</button>
-  <button type="button" data-infobox-action="right">Mover à direita</button>
-  <button type="button" data-infobox-action="remove">Remover infobox</button>
+  <button type="button" data-infobox-action="left"
+    aria-label="Mover à esquerda" title="Mover à esquerda">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+  <rect x="3" y="3" width="18" height="18" rx="1"/>
+  <rect x="5" y="6" width="6" height="12" rx="1" fill="currentColor" stroke="none"/>
+  <path d="M13 7h5M13 10h5M13 13h5M13 16h5"/>
+</svg>
+  </button>
+  <button type="button" data-infobox-action="right"
+    aria-label="Mover à direita" title="Mover à direita">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+  <rect x="3" y="3" width="18" height="18" rx="1"/>
+  <rect x="13" y="6" width="6" height="12" rx="1" fill="currentColor" stroke="none"/>
+  <path d="M6 7h5M6 10h5M6 13h5M6 16h5"/>
+</svg>
+  </button>
+  <button type="button" data-infobox-action="remove"
+    aria-label="Remover infobox" title="Remover infobox">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+  <rect x="4" y="4" width="16" height="16" rx="2"/>
+  <path d="M8 8h8M8 12h5M8 16h3"/>
+  <path d="m16 14 4 4m0-4-4 4"/>
+</svg>
+  </button>
 `;
 
-document.querySelector(".editor-workspace")?.prepend(infoboxToolbar);
+document.querySelector(".toolbar")?.append(infoboxToolbar);
 
 const tableToolbar = document.createElement("div");
 tableToolbar.className = "table-toolbar";
@@ -532,85 +954,86 @@ tableToolbar.setAttribute("role", "toolbar");
 tableToolbar.setAttribute("aria-label", "Ações da tabela");
 tableToolbar.hidden = true;
 
-
 tableToolbar.innerHTML = `
-  <button type="button" data-table-action="add-row-before">
-    Inserir linha acima
+  <button type="button" data-table-action="add-row-before" title="Inserir linha acima" aria-label="Inserir linha acima">
+  <svg viewBox="0 0 24 24"><rect x="4" y="9" width="16" height="11" rx="1"/><path d="M4 14h16M10 9v11M15 9v11M12 7V2M9 5l3-3 3 3"/></svg>
+</button>
+<button type="button" data-table-action="add-row-after" title="Inserir linha abaixo" aria-label="Inserir linha abaixo">
+  <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="11" rx="1"/><path d="M4 9h16M10 4v11M15 4v11M12 17v5M9 19l3 3 3-3"/></svg>
+</button>
+<button type="button" data-table-action="add-column-before" title="Inserir coluna à esquerda" aria-label="Inserir coluna à esquerda">
+  <svg viewBox="0 0 24 24"><rect x="9" y="4" width="11" height="16" rx="1"/><path d="M14 4v16M9 10h11M7 12H2M5 9l-3 3 3 3"/></svg>
+</button>
+<button type="button" data-table-action="add-column-after" title="Inserir coluna à direita" aria-label="Inserir coluna à direita">
+  <svg viewBox="0 0 24 24"><rect x="4" y="4" width="11" height="16" rx="1"/><path d="M9 4v16M4 10h11M17 12h5M19 9l3 3-3 3"/></svg>
+</button>
+<button type="button" data-table-action="delete-row" title="Excluir linha" aria-label="Excluir linha">
+  <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1"/><path d="M4 10h16M10 5v14M15 5v14"/><path d="m9 12 5 4m0-4-5 4"/></svg>
+</button>
+<button type="button" data-table-action="delete-column" title="Excluir coluna" aria-label="Excluir coluna">
+  <svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="16" rx="1"/><path d="M10 4v16M5 10h14"/><path d="m12 7 4 4m0-4-4 4"/></svg>
+</button>
+<button type="button" data-table-action="merge-cells" title="Mesclar células" aria-label="Mesclar células">
+  <svg viewBox="0 0 24 24"><rect x="3" y="5" width="8" height="14" rx="1"/><rect x="13" y="5" width="8" height="14" rx="1"/><path d="M8 12h8m-3-3 3 3-3 3"/></svg>
+</button>
+<button type="button" data-table-action="split-cell" title="Dividir célula" aria-label="Dividir célula">
+  <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M12 4v16M4 12h16M8 8l4-4 4 4"/></svg>
+</button>
+<div class="table-fill-menu">
+  <button type="button" data-table-fill-toggle title="Cor de fundo da célula" aria-label="Cor de fundo da célula">
+    <svg viewBox="0 0 24 24"><path d="m12 3 7 7-7 7-7-7 7-7Z"/><path d="m5 10 7 7 7-7M4 20h16"/></svg>
   </button>
-  <button type="button" data-table-action="add-row-after">
-    Inserir linha abaixo
-  </button>
-  <button type="button" data-table-action="add-column-before">
-    Inserir coluna à esquerda
-  </button>
-  <button type="button" data-table-action="add-column-after">
-    Inserir coluna à direita
-  </button>
-  <button type="button" data-table-action="delete-row">
-    Excluir linha
-  </button>
-  <button type="button" data-table-action="delete-column">
-    Excluir coluna
-  </button>
-  <button type="button" data-table-action="merge-cells">
-    Mesclar células
-  </button>
-  <button type="button" data-table-action="split-cell">
-    Dividir célula
-  </button>
-
-  <div class="table-fill-menu">
-  <button
-    type="button"
-    data-table-fill-toggle
-    aria-label="Cor de preenchimento"
-    title="Cor de preenchimento"
-  >
-    <span class="table-fill-icon">▰</span>
-    <span>Preenchimento</span>
-    <span>▾</span>
-  </button>
-
   <div class="table-fill-palette" data-table-fill-palette hidden>
-    <span class="table-fill-heading">Cores padrão</span>
-
-    <button type="button" data-fill-clear class="table-fill-clear"><span class="table-fill-clear-swatch"></span>Sem cor</button>
-
-    <div class="table-fill-colors">
-      <button type="button" data-fill-color="#5F1C25" style="--swatch:#5F1C25" aria-label="Vinho"></button>
-      <button type="button" data-fill-color="#7B3039" style="--swatch:#7B3039" aria-label="Vinho claro"></button>
-      <button type="button" data-fill-color="#A65D63" style="--swatch:#A65D63" aria-label="Rosé escuro"></button>
-      <button type="button" data-fill-color="#D8B8B8" style="--swatch:#D8B8B8" aria-label="Rosé"></button>
-      <button type="button" data-fill-color="#F2E3E1" style="--swatch:#F2E3E1" aria-label="Rosé suave"></button>
-
-      <button type="button" data-fill-color="#FFFFFF" style="--swatch:#FFFFFF" aria-label="Branco"></button>
-      <button type="button" data-fill-color="#FDF8F3" style="--swatch:#FDF8F3" aria-label="Fundo do site"></button>
-      <button type="button" data-fill-color="#EEE4DA" style="--swatch:#EEE4DA" aria-label="Areia"></button>
-      <button type="button" data-fill-color="#D9CEC5" style="--swatch:#D9CEC5" aria-label="Bege"></button>
-      <button type="button" data-fill-color="#7C6C64" style="--swatch:#7C6C64" aria-label="Taupe"></button>
-
-      <button type="button" data-fill-color="#E2EBDD" style="--swatch:#E2EBDD" aria-label="Verde suave"></button>
-      <button type="button" data-fill-color="#DDE8EF" style="--swatch:#DDE8EF" aria-label="Azul suave"></button>
-      <button type="button" data-fill-color="#F4E5C8" style="--swatch:#F4E5C8" aria-label="Amarelo suave"></button>
-      <button type="button" data-fill-color="#EADCF0" style="--swatch:#EADCF0" aria-label="Lilás suave"></button>
-      <button type="button" data-fill-color="#F3DCD2" style="--swatch:#F3DCD2" aria-label="Pêssego"></button>
-    </div>
-
-    <label class="table-fill-custom">
-      Cor personalizada
-      <input type="color" data-fill-custom value="#5F1C25" />
-    </label>
+    <button type="button" data-fill-color="#FFFFFF" title="Branco" aria-label="Branco"><span style="background:#FFFFFF"></span></button>
+    <button type="button" data-fill-color="#F2F2F2" title="Cinza claro" aria-label="Cinza claro"><span style="background:#F2F2F2"></span></button>
+    <button type="button" data-fill-color="#D9D9D9" title="Cinza" aria-label="Cinza"><span style="background:#D9D9D9"></span></button>
+    <button type="button" data-fill-color="#F4CCCC" title="Vermelho claro" aria-label="Vermelho claro"><span style="background:#F4CCCC"></span></button>
+    <button type="button" data-fill-color="#FCE5CD" title="Laranja claro" aria-label="Laranja claro"><span style="background:#FCE5CD"></span></button>
+    <button type="button" data-fill-color="#FFF2CC" title="Amarelo claro" aria-label="Amarelo claro"><span style="background:#FFF2CC"></span></button>
+    <button type="button" data-fill-color="#D9EAD3" title="Verde claro" aria-label="Verde claro"><span style="background:#D9EAD3"></span></button>
+    <button type="button" data-fill-color="#CFE2F3" title="Azul claro" aria-label="Azul claro"><span style="background:#CFE2F3"></span></button>
+    <button type="button" data-fill-color="#D9D2E9" title="Roxo claro" aria-label="Roxo claro"><span style="background:#D9D2E9"></span></button>
+    <button type="button" data-fill-clear title="Remover cor" aria-label="Remover cor">Sem cor</button>
+    <input type="color" data-fill-custom title="Escolher outra cor" aria-label="Escolher outra cor">
   </div>
 </div>
+<button type="button" data-table-action="delete-table" title="Excluir tabela" aria-label="Excluir tabela">
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+  <rect x="3" y="4" width="18" height="16" rx="1"/>
+  <path d="M3 10h18M9 4v16M15 4v6"/>
+  <path d="m13 13 5 5m0-5-5 5"/>
+</svg>
+</button>
+`;
 
-  <button type="button" data-table-action="delete-table">
-    Excluir tabela
+document.querySelector(".toolbar")?.append(tableToolbar);
+
+const cardToolbar = document.createElement("div");
+cardToolbar.className = "card-toolbar";
+cardToolbar.setAttribute("role", "toolbar");
+cardToolbar.setAttribute("aria-label", "Ações da grade de cards");
+cardToolbar.hidden = true;
+
+cardToolbar.innerHTML = `
+  <button type="button" data-card-action="add"
+    aria-label="Adicionar cartão" title="Adicionar cartão">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+  <button type="button" data-card-action="remove"
+    aria-label="Excluir cartão" title="Excluir cartão">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+  <rect x="3" y="5" width="18" height="14" rx="2"/>
+  <circle cx="8" cy="10" r="2"/>
+  <path d="M5 16l4-3 3 2"/>
+  <path d="m15 10 4 4m0-4-4 4"/>
+</svg>
   </button>
 `;
 
+document.querySelector(".toolbar")?.append(cardToolbar);
 
-document.querySelector(".editor-workspace")?.prepend(tableToolbar);
-
+let activeCardPosition: number | null = null;
+let activeCardGridPosition: number | null = null;
 
 let saveSequence = 0;
 let zoom = 100;
@@ -719,6 +1142,32 @@ function updateTableToolbar(): void {
   tableToolbar.hidden = !insideTable;
 }
 
+function updateCardToolbar(): void {
+  activeCardPosition = null;
+  activeCardGridPosition = null;
+
+  const { selection } = editor.state;
+  const { $from } = selection;
+
+  for (let depth = $from.depth; depth > 0; depth--) {
+    const node = $from.node(depth);
+    const position = $from.before(depth);
+
+    if (node.type.name === "card") {
+      activeCardPosition = position;
+    }
+
+    if (node.type.name === "cardGrid") {
+      activeCardGridPosition = position;
+      break;
+    }
+  }
+
+  cardToolbar.hidden =
+    activeCardPosition === null ||
+    activeCardGridPosition === null;
+}
+
 function debugInfobox(): void {
   console.log(
     "Infoboxes no editor:",
@@ -736,15 +1185,20 @@ function debugInfobox(): void {
   );
 }
 
-
 function updateToolbar(): void {
   const actions = [
     "bold",
     "italic",
+    "underline",
     "strike",
+    "link",
     "bulletList",
     "orderedList",
-    "blockquote"
+    "blockquote",
+    "alignLeft",
+    "alignCenter",
+    "alignRight",
+    "alignJustify"
   ];
 
   for (const action of actions) {
@@ -752,19 +1206,31 @@ function updateToolbar(): void {
       `[data-action="${action}"]`
     );
 
-    if (button) {
-      button.classList.toggle(
-        "is-active",
-        editor.isActive(
-          action === "bulletList" ? "bulletList" :
-            action === "orderedList" ? "orderedList" :
-              action === "blockquote" ? "blockquote" : action
-        )
-      );
+    if (!button) continue;
+
+    let active = false;
+
+    switch (action) {
+      case "alignLeft":
+        active = editor.isActive({ textAlign: "left" });
+        break;
+      case "alignCenter":
+        active = editor.isActive({ textAlign: "center" });
+        break;
+      case "alignRight":
+        active = editor.isActive({ textAlign: "right" });
+        break;
+      case "alignJustify":
+        active = editor.isActive({ textAlign: "justify" });
+        break;
+      default:
+        active = editor.isActive(action);
     }
+
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
   }
 
-  const heading = editor.getAttributes("heading").level;
   styleSelect.value = editor.isActive("heading", { level: 1 })
     ? "h1"
     : editor.isActive("heading", { level: 2 })
@@ -775,10 +1241,21 @@ function updateToolbar(): void {
 }
 
 
+
 editor = new Editor({
   element: getElement("#rich-editor", HTMLDivElement),
   extensions: [
-    StarterKit,
+    StarterKit.configure({
+      link: false,
+      underline: false,
+    }),
+    Underline,
+    Link.configure({
+      openOnClick: false,
+    }),
+    TextAlign.configure({
+      types: ["heading", "paragraph"],
+    }),
     InfoboxTableResize,
     Image.configure({
       inline: false,
@@ -793,19 +1270,25 @@ editor = new Editor({
     ColoredTableHeader,
     ColoredTableCell,
     Callout,
-    Infobox
+    Card,
+    CardGrid,
+    PhotoGallery,
+    Infobox,
+    FormattingMarks
   ],
-  content: "<p>Comece a escrever o conteúdo da página...</p>",
+  content: "<p></p>",
   onUpdate: () => {
     scheduleSave();
     updateToolbar();
     updateInfoboxToolbar();
     updateTableToolbar();
+    updateCardToolbar();
   },
   onSelectionUpdate: () => {
     updateToolbar();
     updateInfoboxToolbar();
     updateTableToolbar();
+    updateCardToolbar();
   },
   editorProps: {
     attributes: {
@@ -850,9 +1333,11 @@ function applyBlockStyle(value: string): void {
   }
 }
 
+
 document.querySelectorAll<HTMLButtonElement>("[data-action]").forEach((button) => {
   button.addEventListener("click", () => {
     const action = button.dataset.action;
+    console.log("Botão clicado:", action);
 
     switch (action) {
       case "undo":
@@ -867,9 +1352,104 @@ document.querySelectorAll<HTMLButtonElement>("[data-action]").forEach((button) =
       case "italic":
         editor.chain().focus().toggleItalic().run();
         break;
+      case "underline":
+        editor.chain().focus().toggleUnderline().run();
+        break;
       case "strike":
         editor.chain().focus().toggleStrike().run();
         break;
+
+      case "link": {
+
+        const { from, to, empty } = editor.state.selection;
+        const linkActive = editor.isActive("link");
+        const previousHref = linkActive
+          ? editor.getAttributes("link").href as string | undefined
+          : undefined;
+
+        if (empty && !previousHref) {
+          console.warn("Selecione o texto que deseja transformar em link.");
+          break;
+        }
+
+        const overlay = document.createElement("div");
+        overlay.className = "link-dialog-overlay";
+
+        const dialog = document.createElement("form");
+        dialog.className = "link-dialog";
+
+        const label = document.createElement("label");
+        label.textContent = "Endereço do link";
+        label.htmlFor = "link-dialog-url";
+
+        const input = document.createElement("input");
+        input.id = "link-dialog-url";
+        input.type = "url";
+        input.placeholder = "https://exemplo.com";
+        input.value = previousHref || "";
+        input.required = true;
+
+        const actions = document.createElement("div");
+        actions.className = "link-dialog-actions";
+
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "Remover link";
+        remove.hidden = !previousHref;
+
+        remove.addEventListener("click", () => {
+          editor
+            .chain()
+            .focus()
+            .setTextSelection({ from, to })
+            .unsetLink()
+            .run();
+
+          overlay.remove();
+          updateToolbar();
+        });
+
+        const cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.textContent = "Cancelar";
+
+        const apply = document.createElement("button");
+        apply.type = "submit";
+        apply.textContent = "Aplicar link";
+
+        cancel.addEventListener("click", () => overlay.remove());
+
+        dialog.addEventListener("submit", (event) => {
+          event.preventDefault();
+
+          const value = input.value.trim();
+          if (!value) return;
+
+          const href = /^(https?:\/\/|mailto:|tel:)/i.test(value)
+            ? value
+            : `https://${value}`;
+
+          editor
+            .chain()
+            .focus()
+            .setTextSelection({ from, to })
+            .setLink({ href })
+            .run();
+
+          overlay.remove();
+          updateToolbar();
+        });
+
+        actions.append(remove, cancel, apply);
+        dialog.append(label, input, actions);
+        overlay.append(dialog);
+        document.body.append(overlay);
+
+        input.focus();
+        input.select();
+        break;
+      }
+
       case "bulletList":
         editor.chain().focus().toggleBulletList().run();
         break;
@@ -879,10 +1459,51 @@ document.querySelectorAll<HTMLButtonElement>("[data-action]").forEach((button) =
       case "blockquote":
         editor.chain().focus().toggleBlockquote().run();
         break;
+      case "alignLeft":
+        editor.chain().focus().setTextAlign("left").run();
+        break;
+      case "alignCenter":
+        editor.chain().focus().setTextAlign("center").run();
+        break;
+      case "alignRight":
+        editor.chain().focus().setTextAlign("right").run();
+        break;
+      case "alignJustify":
+        editor.chain().focus().setTextAlign("justify").run();
+        break;
     }
 
     updateToolbar();
   });
+});
+
+
+const formattingMarksButton = getElement(
+  "#toggle-formatting-marks",
+  HTMLButtonElement
+);
+
+formattingMarksButton.addEventListener("click", () => {
+  showFormattingMarks = !showFormattingMarks;
+
+  formattingMarksButton.setAttribute(
+    "aria-pressed",
+    String(showFormattingMarks)
+  );
+
+  formattingMarksButton.setAttribute(
+    "aria-label",
+    showFormattingMarks
+      ? "Ocultar caracteres não imprimíveis"
+      : "Mostrar caracteres não imprimíveis"
+  );
+
+  formattingMarksButton.classList.toggle(
+    "is-active",
+    showFormattingMarks
+  );
+
+  editor.view.dispatch(editor.state.tr.setMeta("formattingMarks", true));
 });
 
 
@@ -927,85 +1548,100 @@ infoboxToolbar.querySelectorAll<HTMLButtonElement>(
         })
         .run();
     }
-
-    if (action === "image") {
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = "image/jpeg,image/png,image/webp,image/gif";
-
-      input.addEventListener("change", async () => {
-        const file = input.files?.[0];
-        if (!file) return;
-
-        if (file.size > 8 * 1024 * 1024) {
-          window.alert("A imagem deve ter no máximo 8 MB.");
-          return;
-        }
-
-        if (![
-          "image/jpeg",
-          "image/png",
-          "image/webp",
-          "image/gif"
-        ].includes(file.type)) {
-          window.alert("Selecione uma imagem JPG, PNG, WebP ou GIF.");
-          return;
-        }
-
-        try {
-          const base64 = await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-
-            reader.onload = () => {
-              if (typeof reader.result !== "string") {
-                reject(new Error("Não foi possível ler a imagem."));
-                return;
-              }
-
-              resolve(reader.result.split(",")[1] ?? "");
-            };
-
-            reader.onerror = () => reject(new Error("Erro ao ler a imagem."));
-            reader.readAsDataURL(file);
-          });
-
-          const response = await fetch("/api/media", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ type: file.type, data: base64 })
-          });
-
-          const result = await response.json();
-
-          if (!response.ok || typeof result.url !== "string") {
-            throw new Error(result.error || "Falha ao enviar a imagem.");
-          }
-
-          const currentNode = editor.state.doc.nodeAt(position);
-
-          if (!currentNode || currentNode.type.name !== "infobox") return;
-
-          editor.chain()
-            .focus()
-            .insertContentAt(position + 1, {
-              type: "image",
-              attrs: { src: result.url, alt: file.name }
-            })
-            .run();
-        } catch (error) {
-          window.alert(
-            error instanceof Error
-              ? error.message
-              : "Não foi possível inserir a imagem."
-          );
-        }
-      });
-
-      input.click();
-    }
   });
 });
 
+cardToolbar.querySelectorAll<HTMLButtonElement>(
+  "[data-card-action]"
+).forEach((button) => {
+  button.addEventListener("mousedown", (event) => {
+    event.preventDefault();
+  });
+
+  button.addEventListener("click", () => {
+    if (
+      activeCardPosition === null ||
+      activeCardGridPosition === null
+    ) {
+      return;
+    }
+
+    const action = button.dataset.cardAction;
+    const { state } = editor;
+
+    const card = state.doc.nodeAt(activeCardPosition);
+    const grid = state.doc.nodeAt(activeCardGridPosition);
+
+    if (!card || card.type.name !== "card") return;
+    if (!grid || grid.type.name !== "cardGrid") return;
+
+    if (action === "add") {
+      const newCard = {
+        type: "card",
+        content: [
+          {
+            type: "paragraph",
+            attrs: { class: "card-category" },
+            content: [
+              { type: "text", text: "CATEGORIA" }
+            ]
+          },
+          {
+            type: "paragraph",
+            attrs: { class: "card-institution" },
+            content: [
+              {
+                type: "text",
+                text: "Instituição",
+                marks: [{ type: "bold" }]
+              }
+            ]
+          }
+        ]
+      };
+
+      const insertPosition =
+        activeCardGridPosition + grid.nodeSize - 1;
+
+      editor
+        .chain()
+        .focus()
+        .insertContentAt(insertPosition, newCard)
+        .run();
+    }
+
+    if (action === "remove") {
+      const gridPosition = activeCardGridPosition;
+      const cardPosition = activeCardPosition;
+      const currentGrid = editor.state.doc.nodeAt(gridPosition);
+      const currentCard = editor.state.doc.nodeAt(cardPosition);
+
+      if (!currentGrid || !currentCard) return;
+
+      if (currentGrid.childCount === 1) {
+        editor
+          .chain()
+          .focus()
+          .deleteRange({
+            from: gridPosition,
+            to: gridPosition + currentGrid.nodeSize
+          })
+          .run();
+      } else {
+        editor
+          .chain()
+          .focus()
+          .deleteRange({
+            from: cardPosition,
+            to: cardPosition + currentCard.nodeSize
+          })
+          .run();
+      }
+    }
+
+    updateCardToolbar();
+  });
+});
 
 tableToolbar.querySelectorAll<HTMLButtonElement>(
   "[data-table-action]"
@@ -1206,22 +1842,40 @@ getElement("#zoom-reset", HTMLButtonElement).addEventListener("click", () => {
 });
 
 
+
 const insertMenu = document.createElement("div");
 insertMenu.id = "insert-menu";
 insertMenu.className = "insert-menu";
 insertMenu.hidden = true;
 
 insertMenu.innerHTML = `
-  <button type="button" data-insert="image">Imagem</button>
-  <button type="button" data-insert="media-library">Biblioteca de mídia</button>
-  <button type="button" data-insert="table">Tabela</button>
-  <button type="button" data-insert="blockquote">Citação</button>
-  <button type="button" data-insert="separator">Separador</button>
-  <button type="button" data-insert="callout">Bloco de destaque</button>
-  <button type="button" data-insert="infobox">Infobox</button>
+  <div class="insert-menu-group">
+    <button type="button" class="insert-menu-item has-submenu" data-submenu="imagem">
+      Imagem <span>›</span>
+    </button>
+    <div class="insert-submenu" data-submenu-content="imagem" hidden>
+      <button type="button" class="insert-menu-item" data-insert="image">Fazer upload do computador</button>
+      <button type="button" class="insert-menu-item" data-insert="image-url">Por URL</button>
+      <button type="button" class="insert-menu-item" data-insert="media-library">Da biblioteca de imagens</button>
+    </div>
+  </div>
+
+  <button type="button" class="insert-menu-item" data-insert="table">Tabela</button>
+
+  <div class="insert-menu-group">
+    <button type="button" class="insert-menu-item has-submenu" data-submenu="elementos">
+      Elementos especiais <span>›</span>
+    </button>
+    <div class="insert-submenu" data-submenu-content="elementos" hidden>
+      <button type="button" class="insert-menu-item" data-insert="infobox">Infobox</button>
+      <button type="button" class="insert-menu-item" data-insert="photo-gallery">Galeria de fotos</button>
+      <button type="button" class="insert-menu-item" data-insert="card-grid">Grade de cards</button>
+    </div>
+  </div>
 `;
 
-document.querySelector(".menu-bar")?.after(insertMenu);
+document.querySelector(".toolbar")?.after(insertMenu);
+
 
 const mediaDialog = document.createElement("dialog");
 mediaDialog.className = "media-dialog";
@@ -1788,17 +2442,71 @@ async function openMediaLibrary(): Promise<void> {
   }
 }
 
-document.querySelectorAll<HTMLButtonElement>(".menu-bar button").forEach((button) => {
-  button.addEventListener("click", () => {
-    if (button.dataset.menu === "inserir") {
-      insertMenu.hidden = !insertMenu.hidden;
-      return;
-    }
 
-    insertMenu.hidden = true;
-    saveStatus.textContent =
-      `O menu ${button.textContent} será implementado nas próximas etapas`;
+const insertMenuButton = document.querySelector<HTMLButtonElement>(
+  "#insert-menu-button"
+);
+
+insertMenuButton?.addEventListener("click", () => {
+  insertMenu.hidden = !insertMenu.hidden;
+
+  if (!insertMenu.hidden) {
+    const buttonRect = insertMenuButton.getBoundingClientRect();
+
+    insertMenu.style.top = `${buttonRect.bottom}px`;
+    insertMenu.style.left = `${buttonRect.left}px`;
+  }
+
+  insertMenuButton.setAttribute(
+    "aria-expanded",
+    String(!insertMenu.hidden)
+  );
+});
+
+
+insertMenu.querySelectorAll<HTMLButtonElement>("[data-submenu]").forEach((button) => {
+  const showSubmenu = () => {
+    const name = button.dataset.submenu;
+    const submenu = insertMenu.querySelector<HTMLElement>(
+      `[data-submenu-content="${name}"]`
+    );
+
+    if (!submenu) return;
+
+    insertMenu.querySelectorAll<HTMLElement>(".insert-submenu").forEach((item) => {
+      item.hidden = true;
+    });
+
+    submenu.hidden = false;
+  };
+
+  const group = button.closest(".insert-menu-group");
+
+  group?.addEventListener("mouseenter", showSubmenu);
+
+  group?.addEventListener("mouseleave", () => {
+    const submenu = group.querySelector<HTMLElement>(".insert-submenu");
+    if (submenu) submenu.hidden = true;
   });
+});
+
+
+document.addEventListener("click", (event) => {
+  const target = event.target;
+
+  if (!(target instanceof Element)) return;
+
+  if (
+    !insertMenu.contains(target) &&
+    !insertMenuButton?.contains(target)
+  ) {
+    insertMenu.hidden = true;
+    insertMenuButton?.setAttribute("aria-expanded", "false");
+
+    insertMenu.querySelectorAll<HTMLElement>(".insert-submenu").forEach((item) => {
+      item.hidden = true;
+    });
+  }
 });
 
 insertMenu.querySelectorAll<HTMLButtonElement>("[data-insert]").forEach((button) => {
@@ -1806,6 +2514,81 @@ insertMenu.querySelectorAll<HTMLButtonElement>("[data-insert]").forEach((button)
     const action = button.dataset.insert;
 
     switch (action) {
+
+      case "photo-gallery": {
+        editor
+          .chain()
+          .focus()
+          .insertContent({
+            type: "photoGallery"
+          })
+          .run();
+
+        insertMenu.hidden = true;
+        updatePreview();
+        updateToolbar();
+        break;
+      }
+
+      case "image-url": {
+        const overlay = document.createElement("div");
+        overlay.className = "link-dialog-overlay";
+
+        const dialog = document.createElement("form");
+        dialog.className = "link-dialog";
+
+        const title = document.createElement("h2");
+        title.textContent = "Inserir imagem por URL";
+
+        const label = document.createElement("label");
+        label.textContent = "Endereço da imagem";
+        label.htmlFor = "image-url-input";
+
+        const input = document.createElement("input");
+        input.id = "image-url-input";
+        input.type = "url";
+        input.placeholder = "https://exemplo.com/imagem.jpg";
+        input.required = true;
+
+        const actions = document.createElement("div");
+        actions.className = "link-dialog-actions";
+
+        const cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.textContent = "Cancelar";
+        cancel.addEventListener("click", () => overlay.remove());
+
+        const insert = document.createElement("button");
+        insert.type = "submit";
+        insert.textContent = "Inserir imagem";
+
+        actions.append(cancel, insert);
+        dialog.append(title, label, input, actions);
+        overlay.append(dialog);
+        document.body.append(overlay);
+
+        dialog.addEventListener("submit", (event) => {
+          event.preventDefault();
+
+          const url = input.value.trim();
+
+          if (!/^https?:\/\/\S+$/i.test(url)) {
+            window.alert("Informe um endereço iniciado por http:// ou https://.");
+            return;
+          }
+
+          editor.chain().focus().setImage({ src: url }).run();
+
+          overlay.remove();
+          updatePreview();
+          updateToolbar();
+        });
+
+        input.focus();
+        insertMenu.hidden = true;
+        break;
+      }
+
       case "media-library":
         void openMediaLibrary();
         insertMenu.hidden = true;
@@ -1922,6 +2705,64 @@ insertMenu.querySelectorAll<HTMLButtonElement>("[data-insert]").forEach((button)
         editor.chain().focus().insertContent({
           type: "callout",
           content: [{ type: "paragraph" }]
+        }).run();
+        break;
+
+      case "card":
+        editor.chain().focus().insertContent({
+          type: "card",
+          content: [
+            {
+              type: "paragraph",
+              attrs: { class: "card-category" },
+              content: [
+                {
+                  type: "text",
+                  text: "CATEGORIA"
+                }
+              ]
+            },
+            {
+              type: "paragraph",
+              attrs: { class: "card-institution" },
+              content: [
+                {
+                  type: "text",
+                  text: "Instituição",
+                  marks: [{ type: "bold" }]
+                }
+              ]
+            }
+          ]
+        }).run();
+        break;
+
+      case "card-grid":
+        editor.chain().focus().insertContent({
+          type: "cardGrid",
+          content: [
+            {
+              type: "card",
+              content: [
+                {
+                  type: "paragraph",
+                  attrs: { class: "card-category" },
+                  content: [{ type: "text", text: "CATEGORIA" }]
+                },
+                {
+                  type: "paragraph",
+                  attrs: { class: "card-institution" },
+                  content: [
+                    {
+                      type: "text",
+                      text: "Instituição",
+                      marks: [{ type: "bold" }]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         }).run();
         break;
 

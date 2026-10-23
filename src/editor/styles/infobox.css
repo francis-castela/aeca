@@ -1,0 +1,88 @@
+/* Infobox */
+.tiptap-content .editor-infobox {
+  display: flow-root;
+  float: right;
+  width: 32%;
+  max-width: 280px;
+  min-width: 180px;
+  margin: 4px 0 20px 24px;
+  padding: 16px;
+  background: #f5eee7;
+  color: #302823;
+  border: 1px solid #dfcfc4;
+  border-top: 4px solid #7D2630;
+  border-radius: 3px;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  position: relative;
+  cursor: text;
+  transition: outline-color 160ms ease, box-shadow 160ms ease;
+}
+
+.tiptap-content .editor-infobox[data-alignment="left"] {
+  float: left;
+  margin: 4px 24px 20px 0;
+}
+
+.tiptap-content .editor-infobox[data-alignment="right"] {
+  float: right;
+  margin: 4px 0 20px 24px;
+}
+
+.tiptap-content .editor-infobox h3 {
+  margin: 0 0 12px;
+  font-family: "Bebas Neue", sans-serif;
+  font-size: 1.35rem;
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.tiptap-content .editor-infobox p {
+  margin: 0 0 10px;
+  font-family: "Nunito", sans-serif;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.tiptap-content .editor-infobox p:last-child {
+  margin-bottom: 0;
+}
+
+.tiptap-content .editor-infobox:hover {
+  outline: 1px solid #b99a8d;
+  outline-offset: 3px;
+}
+
+.tiptap-content .editor-infobox:focus-within {
+  outline: 2px solid #7D2630;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 4px rgb(95 28 37 / 8%);
+}
+
+@media (max-width: 640px) {
+  .tiptap-content .editor-infobox {
+    float: none;
+    width: 100%;
+    max-width: none;
+    margin: 16px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tiptap-content .editor-infobox {
+    transition: none;
+  }
+}
+
+/* Imagens dentro da infobox */
+.tiptap-content .editor-infobox img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+  margin: 8px 0;
+  border-radius: 2px;
+}
+
+

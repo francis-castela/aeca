@@ -1,0 +1,194 @@
+/* Tabelas do editor */
+.tiptap-content table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin: 20px 0;
+  overflow: hidden;
+  border: 1px solid #cdbeb3;
+  background: #fffdf9;
+}
+
+.tiptap-content table th,
+.tiptap-content table td {
+  position: relative;
+  min-width: 80px;
+  padding: 10px 12px;
+  border: 1px solid #cdbeb3;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  font-family: "Nunito", sans-serif;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.tiptap-content table th {
+  background: var(--table-header-background, #eee4da);
+  color: #7D2630;
+  font-weight: 700;
+}
+
+.tiptap-content table td {
+  background: var(--table-body-background, #fffdf9);
+}
+
+.tiptap-content table tr:nth-child(even) td {
+  background: #fffdf9;
+}
+
+/* Indicação visual da célula selecionada */
+.tiptap-content table .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(95 28 37 / 8%);
+  pointer-events: none;
+}
+
+/* Alças de redimensionamento de colunas */
+.tiptap-content .column-resize-handle {
+  position: absolute;
+  top: 0;
+  right: -2px;
+  bottom: -1px;
+  width: 4px;
+  background: #7D2630;
+  pointer-events: none;
+}
+
+.tiptap-content.resize-cursor {
+  cursor: col-resize;
+}
+
+.tiptap-content table[data-header-background] {
+  --table-header-background: attr(data-header-background color);
+}
+
+.tiptap-content table[data-body-background] {
+  --table-body-background: attr(data-body-background color);
+}
+
+/* Ferramenta de preenchimento das células */
+.table-fill-menu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.table-fill-menu [data-table-fill-toggle] {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.table-fill-palette {
+  position: absolute;
+  z-index: 100;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 240px;
+  padding: 12px;
+  border: 1px solid #d9cec5;
+  border-radius: 8px;
+  background: #fffdf9;
+  box-shadow: 0 5px 18px rgb(40 25 20 / 14%);
+}
+
+.table-fill-palette[hidden] {
+  display: none;
+}
+
+.table-fill-heading {
+  display: block;
+  margin-bottom: 10px;
+  color: #7c6c64;
+  font-size: 0.8rem;
+}
+
+.table-fill-colors {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+
+.table-fill-colors button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid #d9cec5;
+  border-radius: 5px;
+  background: var(--swatch);
+  cursor: pointer;
+}
+
+.table-fill-colors button:hover,
+.table-fill-colors button:focus-visible {
+  outline: 2px solid #7D2630;
+  outline-offset: 2px;
+}
+
+.table-fill-custom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #eee4da;
+  color: #7D2630;
+  font-size: 0.85rem;
+}
+
+.table-fill-custom input {
+  width: 36px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.table-fill-clear {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #7D2630;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.table-fill-clear:hover,
+.table-fill-clear:focus-visible {
+  background: #f2e3e1;
+  outline: none;
+}
+
+.table-fill-clear-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid #cdbeb3;
+  border-radius: 4px;
+  background:
+    linear-gradient(
+      135deg,
+      transparent 45%,
+      #a65d63 46%,
+      #a65d63 54%,
+      transparent 55%
+    ),
+    #fffdf9;
+  color: #7D2630;
+  font-size: 18px;
+}
+

@@ -1,0 +1,360 @@
+@import url("https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Nunito:wght@400;500;600;700;800&display=swap");
+/* Tipografia do editor rico */
+.tiptap-content h1,
+.tiptap-content h2,
+.tiptap-content h3,
+.preview-body h1,
+.preview-body h2,
+.preview-body h3 {
+  font-family: "Bebas Neue", sans-serif;
+  font-weight: 400;
+}
+
+.tiptap-content h1,
+.preview-body h1 {
+  font-size: 36px;
+}
+
+.tiptap-content h2,
+.preview-body h2 {
+  font-size: 29px;
+}
+
+.tiptap-content h3,
+.preview-body h3 {
+  font-size: 23px;
+}
+
+.tiptap-content p,
+.preview-body p {
+  font-family: "Nunito", sans-serif;
+}
+
+.formatting-space,
+.formatting-tab,
+.formatting-paragraph {
+  display: inline;
+  color: #8b8b8b;
+  font-size: 0.8em;
+  font-weight: normal;
+  pointer-events: none;
+  user-select: none;
+}
+
+.formatting-space {
+  display: inline-block;
+  width: 0;
+  overflow: visible;
+  white-space: nowrap;
+  vertical-align: baseline;
+  color: #8b8b8b;
+  font-size: 0.8em;
+  pointer-events: none;
+  user-select: none;
+}
+
+.formatting-paragraph {
+  margin-left: 0.25em;
+}
+
+#toggle-formatting-marks.is-active {
+  background: #e8ddd5;
+  color: #7D2630;
+}
+
+.formatting-linebreak {
+  display: inline;
+  color: #8b8b8b;
+  font-size: 0.8em;
+  font-weight: normal;
+  pointer-events: none;
+  user-select: none;
+}
+
+.rich-editor blockquote {
+  margin: 1em 0;
+  padding: 8px 16px;
+  border-left: 4px solid #7D2630;
+  background: #f5eee9;
+  color: #5c504a;
+  font-style: italic;
+}
+
+.rich-editor blockquote p {
+  margin: 0;
+}
+
+
+.rich-editor h1,
+.rich-editor h2,
+.rich-editor h3,
+.tiptap-content h1,
+.tiptap-content h2,
+.tiptap-content h3,
+.preview-body h1,
+.preview-body h2,
+.preview-body h3 {
+  padding-bottom: 0.05em;
+  border-bottom: 1px solid #cbbdb5;
+  margin-bottom: 0.8em;
+}
+
+
+/* Alinhamento padrão do conteúdo */
+.tiptap-content p,
+.preview-body p {
+  text-align: justify;
+}
+
+/* Alinhamento padrão dos títulos */
+.tiptap-content h1,
+.tiptap-content h2,
+.tiptap-content h3,
+.preview-body h1,
+.preview-body h2,
+.preview-body h3 {
+  text-align: left;
+}
+
+.tiptap-content a,
+.preview-body a {
+  color: #7D2630;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+
+/* Card — bloco de conteúdo destacado */
+.tiptap-content .editor-callout,
+.preview-body .editor-callout {
+  margin: 1.5em 0;
+  padding: 16px 20px;
+  background: #f3e9e3;
+  border-left: 4px solid #7D2630;
+  border-radius: 4px;
+  color: #000000;
+}
+
+.tiptap-content .editor-callout > :first-child,
+.preview-body .editor-callout > :first-child {
+  margin-top: 0;
+}
+
+.tiptap-content .editor-callout > :last-child,
+.preview-body .editor-callout > :last-child {
+  margin-bottom: 0;
+}
+
+
+
+/* Cartões de apoiadores */
+.tiptap-content .editor-card,
+.preview-body .editor-card {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 16px 0;
+  padding: 20px;
+  background: #fffdf9;
+  border: 1px solid #d9cbc3;
+  border-radius: 6px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.tiptap-content .editor-card h1,
+.tiptap-content .editor-card h2,
+.tiptap-content .editor-card h3,
+.preview-body .editor-card h1,
+.preview-body .editor-card h2,
+.preview-body .editor-card h3 {
+  border: 0;
+  margin: 0 0 8px;
+  padding: 0;
+}
+
+.tiptap-content .editor-card p,
+.preview-body .editor-card p {
+  margin: 0;
+  text-align: center;
+}
+
+@media (max-width: 700px) {
+  .tiptap-content .editor-card,
+  .preview-body .editor-card {
+    margin: 12px 0;
+  }
+}
+
+/* Card de instituição */
+.tiptap-content .editor-card .card-category,
+.preview-body .editor-card .card-category {
+  margin: 0 0 4px;
+  font-family: "Nunito", sans-serif;
+  font-size: 0.75rem;
+  font-weight: 400;
+  text-transform: uppercase;
+  text-align: center;
+}
+
+.tiptap-content .editor-card .card-institution,
+.preview-body .editor-card .card-institution {
+  margin: 0;
+  font-family: "Nunito", sans-serif;
+  font-size: 1.25rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* Grade de cartões */
+.tiptap-content .editor-card-grid,
+.preview-body .editor-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 16px;
+  width: 100%;
+  margin: 24px 0;
+  box-sizing: border-box;
+}
+
+/* Cartões dentro da grade */
+.tiptap-content .editor-card-grid > .editor-card,
+.preview-body .editor-card-grid > .editor-card {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  box-sizing: border-box;
+}
+
+/* Uma coluna em telas pequenas */
+@media (max-width: 600px) {
+  .tiptap-content .editor-card-grid,
+  .preview-body .editor-card-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
+
+/* Imagens dentro do documento e da pré-visualização */
+.tiptap-content img,
+.preview-body img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  box-sizing: border-box;
+}
+
+/* Indicação visual da imagem selecionada */
+.tiptap-content img.ProseMirror-selectednode {
+  outline: 2px solid #7D2630;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+/* Galeria de fotos */
+.tiptap-content .editor-photo-gallery,
+.preview-body .editor-photo-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 12px;
+  width: 100%;
+  max-width: 100%;
+  margin: 24px 0;
+  box-sizing: border-box;
+}
+
+.tiptap-content .editor-photo-gallery img,
+.preview-body .editor-photo-gallery img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: 200px;
+  object-fit: cover;
+  margin: 0;
+  box-sizing: border-box;
+}
+
+@media (max-width: 600px) {
+  .tiptap-content .editor-photo-gallery,
+  .preview-body .editor-photo-gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .tiptap-content .editor-photo-gallery img,
+  .preview-body .editor-photo-gallery img {
+    height: 150px;
+  }
+}
+
+/* Carrossel de fotos */
+.tiptap-content .editor-photo-gallery,
+.preview-body .editor-photo-gallery {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 12px;
+  width: 100%;
+  max-width: 100%;
+  min-height: 120px;
+  margin: 24px 0;
+  padding: 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  border: 1px solid #d9cec5;
+  border-radius: 4px;
+  background: #fffdf9;
+  box-sizing: border-box;
+}
+
+/* Cada imagem ocupa um espaço do carrossel */
+.tiptap-content .editor-photo-gallery > img,
+.preview-body .editor-photo-gallery > img,
+.tiptap-content .editor-photo-gallery > p,
+.preview-body .editor-photo-gallery > p {
+  flex: 0 0 80%;
+  min-width: 0;
+  margin: 0;
+  scroll-snap-align: start;
+  box-sizing: border-box;
+}
+
+/* Imagens */
+.tiptap-content .editor-photo-gallery img,
+.preview-body .editor-photo-gallery img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: 240px;
+  object-fit: contain;
+  background: #f5f0eb;
+}
+
+/* Galeria vazia */
+.tiptap-content .editor-photo-gallery > p {
+  min-height: 90px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed #7d2630;
+  color: #7c6c64;
+}
+
+.tiptap-content .editor-photo-gallery > p::before {
+  content: "+ Adicionar fotos à galeria";
+}
+
+/* Telas menores */
+@media (max-width: 600px) {
+  .tiptap-content .editor-photo-gallery > img,
+  .preview-body .editor-photo-gallery > img,
+  .tiptap-content .editor-photo-gallery > p,
+  .preview-body .editor-photo-gallery > p {
+    flex-basis: 90%;
+  }
+
+  .tiptap-content .editor-photo-gallery img,
+  .preview-body .editor-photo-gallery img {
+    height: 180px;
+  }
+}

@@ -1,0 +1,743 @@
+/* Cabeçalho */
+
+.editor-header {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 76px;
+  padding: 12px 28px;
+  background: var(--color-document);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.brand-mark {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  color: #ffffff;
+  background: var(--color-primary);
+  border-radius: 5px;
+  font-family: "Bebas Neue", sans-serif;
+  font-size: 29px;
+  line-height: 1;
+}
+
+.brand-text h1 {
+  margin: 0;
+  font-family: "Bebas Neue", sans-serif;
+  font-size: 25px;
+  font-weight: 400;
+  letter-spacing: 0.4px;
+  line-height: 1.1;
+}
+
+.brand-text p {
+  margin: 3px 0 0;
+  color: var(--color-secondary);
+  font-size: 12px;
+}
+
+.document-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  min-width: 0;
+}
+
+.document-title {
+  width: min(300px, 28vw);
+  min-width: 120px;
+  padding: 8px 10px;
+  color: #292421;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  font-size: 14px;
+  font-weight: 700;
+  transition: border-color 180ms ease, background 180ms ease;
+}
+
+.document-title:hover,
+.document-title:focus {
+  background: #ffffff;
+  border-color: var(--color-border);
+}
+
+.status {
+  flex-shrink: 0;
+  padding: 5px 9px;
+  color: var(--color-green);
+  background: #f0f5ef;
+  border-radius: 5px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* Menus */
+
+.menu-bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 42px;
+  padding: 4px 24px;
+  overflow-x: auto;
+  background: var(--color-document);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.menu-bar button {
+  flex-shrink: 0;
+  padding: 7px 12px;
+  color: #38312d;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  font-size: 13px;
+  transition: background 180ms ease, color 180ms ease;
+}
+
+.menu-bar button:hover {
+  color: var(--color-primary);
+  background: #f4ece7;
+}
+
+/* Barra de ferramentas */
+
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 54px;
+  padding: 8px 24px;
+  overflow-x: auto;
+  background: #faf7f3;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.toolbar-divider {
+  align-self: stretch;
+  width: 1px;
+  min-height: 26px;
+  background: var(--color-border-strong);
+}
+
+.tool-button {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  place-items: center;
+  color: #453b36;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-size: 15px;
+  transition: background 180ms ease, border-color 180ms ease;
+}
+
+
+.tool-button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tool-button:not(:disabled):hover {
+  background: #eee4dd;
+  border-color: var(--color-border);
+}
+
+.tool-button.is-active {
+  background: #e7d8ce;
+  border-color: var(--color-border);
+}
+
+.italic-tool {
+  font-style: italic;
+}
+
+.underline-tool {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.strike-tool {
+  text-decoration: line-through;
+}
+
+.toolbar select {
+  max-width: 145px;
+  height: 32px;
+  padding: 0 8px;
+  color: #453b36;
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.align-icon svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+
+.link-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(0 0 0 / 35%);
+}
+
+.link-dialog {
+  display: grid;
+  gap: 12px;
+  width: min(400px, 100%);
+  padding: 24px;
+  background: #fffdf9;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  box-shadow: 0 8px 30px rgb(0 0 0 / 15%);
+}
+
+.link-dialog label {
+  font-weight: 700;
+}
+
+.link-dialog input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  font: inherit;
+}
+
+.link-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.link-dialog-actions button {
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.link-dialog-actions button[type="submit"] {
+  color: #fff;
+  background: #7D2630;
+}
+
+
+.menu-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.insert-menu {
+  position: relative;
+}
+
+.insert-menu-button,
+.insert-menu-item {
+  border: 0;
+  color: #453b36;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.insert-menu-button {
+  padding: 8px 12px;
+  border-radius: 4px;
+}
+
+.insert-menu-button:hover,
+.insert-menu-item:hover {
+  background: #eee4dd;
+}
+
+.insert-menu-dropdown,
+.insert-submenu {
+  position: absolute;
+  z-index: 1000;
+  min-width: 220px;
+  padding: 5px;
+  background: #fffdf9;
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  box-shadow: 0 5px 16px rgb(0 0 0 / 12%);
+}
+
+.insert-menu-dropdown {
+  top: 100%;
+  left: 0;
+}
+
+.insert-menu-group {
+  position: relative;
+}
+
+.insert-menu-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 9px 10px;
+  text-align: left;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+.insert-submenu {
+  top: -5px;
+  left: 100%;
+}
+
+.insert-menu-dropdown[hidden],
+.insert-submenu[hidden] {
+  display: none;
+}
+
+
+/* Dimensões e posicionamento do menu Inserir */
+#insert-menu {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 2000;
+  width: 240px;
+  min-width: 0;
+  max-width: calc(100vw - 24px);
+  padding: 5px;
+  box-sizing: border-box;
+}
+
+#insert-menu .insert-menu-group {
+  position: relative;
+  width: 100%;
+}
+
+#insert-menu .insert-menu-item {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: space-between;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+#insert-menu .insert-submenu {
+  position: absolute;
+  top: -5px;
+  left: 100%;
+  width: 240px;
+  min-width: 0;
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+}
+
+#insert-menu .insert-submenu[hidden] {
+  display: none;
+}
+
+#insert-menu,
+#insert-menu .insert-submenu {
+  background: #fffdf9;
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  box-shadow: 0 5px 16px rgb(0 0 0 / 12%);
+}
+
+#insert-menu .insert-submenu {
+  padding: 5px;
+}
+
+
+/* Barras contextuais do editor */
+.infobox-toolbar,
+.table-toolbar,
+.card-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 8px auto 12px;
+  padding: 7px;
+  box-sizing: border-box;
+
+  background: #fffdf9;
+  border: 1px solid #d9cec5;
+  border-radius: 9px;
+  box-shadow: 0 3px 10px rgb(0 0 0 / 7%);
+
+  font-family: "Nunito", sans-serif;
+}
+
+.infobox-toolbar[hidden],
+.table-toolbar[hidden],
+.card-toolbar[hidden] {
+  display: none;
+}
+
+/* Botões das barras contextuais */
+.infobox-toolbar button,
+.table-toolbar button,
+.card-toolbar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+
+  min-height: 32px;
+  padding: 6px 10px;
+  box-sizing: border-box;
+
+  color: #3d302d;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+
+  font-family: "Nunito", sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+/* Destaque ao passar o mouse */
+.infobox-toolbar button:hover,
+.table-toolbar button:hover,
+.card-toolbar button:hover {
+  color: #7D2630;
+  background: #F2E3E1;
+  border-color: #D8B8B8;
+}
+
+/* Foco pelo teclado */
+.infobox-toolbar button:focus-visible,
+.table-toolbar button:focus-visible,
+.card-toolbar button:focus-visible {
+  outline: 2px solid #7D2630;
+  outline-offset: 2px;
+}
+
+/* Pressionamento */
+.infobox-toolbar button:active,
+.table-toolbar button:active,
+.card-toolbar button:active {
+  background: #D8B8B8;
+  transform: translateY(1px);
+}
+
+/* Botões de ações destrutivas */
+.infobox-toolbar button[data-infobox-action="remove"],
+.table-toolbar button[data-table-action="delete-table"],
+.table-toolbar button[data-table-action="delete-row"],
+.table-toolbar button[data-table-action="delete-column"],
+.card-toolbar button[data-card-action="remove"] {
+  color: #7D2630;
+}
+
+/* Ajuste para telas estreitas */
+@media (max-width: 600px) {
+  .infobox-toolbar,
+  .table-toolbar,
+  .card-toolbar {
+    width: calc(100% - 16px);
+    max-width: none;
+    gap: 5px;
+    padding: 6px;
+  }
+
+  .infobox-toolbar button,
+  .table-toolbar button,
+  .card-toolbar button {
+    min-height: 34px;
+    padding: 7px 9px;
+    font-size: 12px;
+    white-space: normal;
+  }
+}
+
+/* Barras contextuais acompanham a rolagem */
+
+.infobox-toolbar,
+.table-toolbar,
+.card-toolbar {
+  position: sticky;
+  align-self: center;
+  z-index: 990;
+}
+
+.infobox-toolbar {
+  top: 60px;
+}
+
+.table-toolbar {
+  top: 112px;
+}
+
+.card-toolbar {
+  top: 112px;
+}
+
+
+
+
+/* Ícones das barras contextuais */
+.infobox-toolbar button,
+.table-toolbar button,
+.card-toolbar button {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: #3d302d;
+  cursor: pointer;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.infobox-toolbar button svg,
+.table-toolbar button svg,
+.card-toolbar button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
+.infobox-toolbar button:hover,
+.table-toolbar button:hover,
+.card-toolbar button:hover {
+  color: #7D2630;
+  background: #F2E3E1;
+  border-color: #D8B8B8;
+}
+
+.infobox-toolbar button:focus-visible,
+.table-toolbar button:focus-visible,
+.card-toolbar button:focus-visible {
+  outline: 2px solid #7D2630;
+  outline-offset: 1px;
+}
+
+.infobox-toolbar button[data-infobox-action="remove"],
+.table-toolbar button[data-table-action^="delete"],
+.card-toolbar button[data-card-action="remove"] {
+  color: #7D2630;
+}
+
+
+.table-toolbar > button > svg,
+.table-fill-menu > button > svg {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.table-toolbar > button {
+  min-width: 32px;
+  min-height: 32px;
+}
+
+.table-fill-menu > button {
+  min-height: 32px;
+}
+
+.table-fill-menu > button > span {
+  white-space: nowrap;
+}
+
+
+/* Toolbar principal com quebra automática de linha */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Grupos contextuais com o mesmo alinhamento da toolbar */
+.toolbar > .infobox-toolbar,
+.toolbar > .table-toolbar,
+.toolbar > .card-toolbar {
+  position: static;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* Botões contextuais com as dimensões dos botões principais */
+.toolbar > .infobox-toolbar > button,
+.toolbar > .table-toolbar > button,
+.toolbar > .card-toolbar > button {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  padding: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.toolbar > .infobox-toolbar > button:hover,
+.toolbar > .table-toolbar > button:hover,
+.toolbar > .card-toolbar > button:hover {
+  background: var(--color-hover, #eee4da);
+}
+
+.toolbar > .infobox-toolbar > button svg,
+.toolbar > .table-toolbar > button svg,
+.toolbar > .card-toolbar > button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Preservar os menus de preenchimento da tabela */
+.toolbar > .table-toolbar .table-fill-menu {
+  position: relative;
+}
+
+.toolbar > .table-toolbar .table-fill-palette {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 1100;
+}
+
+/* Ocultar grupos contextuais inativos */
+.toolbar > .infobox-toolbar[hidden],
+.toolbar > .table-toolbar[hidden],
+.toolbar > .card-toolbar[hidden] {
+  display: none;
+}
+
+
+/* Barras contextuais integradas à toolbar principal */
+.toolbar > .infobox-toolbar,
+.toolbar > .table-toolbar,
+.toolbar > .card-toolbar {
+  position: static;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* Preservar a ocultação dos comandos contextuais */
+.toolbar > .infobox-toolbar[hidden],
+.toolbar > .table-toolbar[hidden],
+.toolbar > .card-toolbar[hidden] {
+  display: none;
+}
+
+/* Separadores entre os grupos da barra de ferramentas */
+.toolbar > .infobox-toolbar,
+.toolbar > .table-toolbar,
+.toolbar > .card-toolbar {
+  border-left: 1px solid var(--color-border, #d9cec5);
+  padding-left: 8px;
+  margin-left: 4px;
+}
+
+/* Espaçamento consistente entre os ícones */
+.toolbar > .infobox-toolbar,
+.toolbar > .table-toolbar,
+.toolbar > .card-toolbar {
+  align-self: center;
+}
