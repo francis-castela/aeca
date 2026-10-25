@@ -9,27 +9,22 @@
   font-family: "Bebas Neue", sans-serif;
   font-weight: 400;
 }
-
 .tiptap-content h1,
 .preview-body h1 {
   font-size: 36px;
 }
-
 .tiptap-content h2,
 .preview-body h2 {
   font-size: 29px;
 }
-
 .tiptap-content h3,
 .preview-body h3 {
   font-size: 23px;
 }
-
 .tiptap-content p,
 .preview-body p {
   font-family: "Nunito", sans-serif;
 }
-
 .formatting-space,
 .formatting-tab,
 .formatting-paragraph {
@@ -40,7 +35,6 @@
   pointer-events: none;
   user-select: none;
 }
-
 .formatting-space {
   display: inline-block;
   width: 0;
@@ -52,16 +46,13 @@
   pointer-events: none;
   user-select: none;
 }
-
 .formatting-paragraph {
   margin-left: 0.25em;
 }
-
 #toggle-formatting-marks.is-active {
   background: #e8ddd5;
   color: #7D2630;
 }
-
 .formatting-linebreak {
   display: inline;
   color: #8b8b8b;
@@ -70,7 +61,6 @@
   pointer-events: none;
   user-select: none;
 }
-
 .rich-editor blockquote {
   margin: 1em 0;
   padding: 8px 16px;
@@ -79,12 +69,9 @@
   color: #5c504a;
   font-style: italic;
 }
-
 .rich-editor blockquote p {
   margin: 0;
 }
-
-
 .rich-editor h1,
 .rich-editor h2,
 .rich-editor h3,
@@ -98,14 +85,11 @@
   border-bottom: 1px solid #cbbdb5;
   margin-bottom: 0.8em;
 }
-
-
 /* Alinhamento padrão do conteúdo */
 .tiptap-content p,
 .preview-body p {
   text-align: justify;
 }
-
 /* Alinhamento padrão dos títulos */
 .tiptap-content h1,
 .tiptap-content h2,
@@ -115,15 +99,12 @@
 .preview-body h3 {
   text-align: left;
 }
-
 .tiptap-content a,
 .preview-body a {
   color: #7D2630;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-
-
 /* Card — bloco de conteúdo destacado */
 .tiptap-content .editor-callout,
 .preview-body .editor-callout {
@@ -134,19 +115,14 @@
   border-radius: 4px;
   color: #000000;
 }
-
 .tiptap-content .editor-callout > :first-child,
 .preview-body .editor-callout > :first-child {
   margin-top: 0;
 }
-
 .tiptap-content .editor-callout > :last-child,
 .preview-body .editor-callout > :last-child {
   margin-bottom: 0;
 }
-
-
-
 /* Cartões de apoiadores */
 .tiptap-content .editor-card,
 .preview-body .editor-card {
@@ -160,7 +136,6 @@
   text-align: center;
   overflow-wrap: anywhere;
 }
-
 .tiptap-content .editor-card h1,
 .tiptap-content .editor-card h2,
 .tiptap-content .editor-card h3,
@@ -171,20 +146,17 @@
   margin: 0 0 8px;
   padding: 0;
 }
-
 .tiptap-content .editor-card p,
 .preview-body .editor-card p {
   margin: 0;
   text-align: center;
 }
-
 @media (max-width: 700px) {
   .tiptap-content .editor-card,
   .preview-body .editor-card {
     margin: 12px 0;
   }
 }
-
 /* Card de instituição */
 .tiptap-content .editor-card .card-category,
 .preview-body .editor-card .card-category {
@@ -195,7 +167,6 @@
   text-transform: uppercase;
   text-align: center;
 }
-
 .tiptap-content .editor-card .card-institution,
 .preview-body .editor-card .card-institution {
   margin: 0;
@@ -204,7 +175,6 @@
   font-weight: 700;
   text-align: center;
 }
-
 /* Grade de cartões */
 .tiptap-content .editor-card-grid,
 .preview-body .editor-card-grid {
@@ -215,7 +185,6 @@
   margin: 24px 0;
   box-sizing: border-box;
 }
-
 /* Cartões dentro da grade */
 .tiptap-content .editor-card-grid > .editor-card,
 .preview-body .editor-card-grid > .editor-card {
@@ -224,7 +193,6 @@
   margin: 0;
   box-sizing: border-box;
 }
-
 /* Uma coluna em telas pequenas */
 @media (max-width: 600px) {
   .tiptap-content .editor-card-grid,
@@ -233,7 +201,6 @@
     gap: 12px;
   }
 }
-
 /* Imagens dentro do documento e da pré-visualização */
 .tiptap-content img,
 .preview-body img {
@@ -242,14 +209,12 @@
   height: auto;
   box-sizing: border-box;
 }
-
 /* Indicação visual da imagem selecionada */
 .tiptap-content img.ProseMirror-selectednode {
   outline: 2px solid #7D2630;
   outline-offset: 3px;
   border-radius: 2px;
 }
-
 /* Galeria de fotos */
 .tiptap-content .editor-photo-gallery,
 .preview-body .editor-photo-gallery {
@@ -261,7 +226,6 @@
   margin: 24px 0;
   box-sizing: border-box;
 }
-
 .tiptap-content .editor-photo-gallery img,
 .preview-body .editor-photo-gallery img {
   display: block;
@@ -272,20 +236,17 @@
   margin: 0;
   box-sizing: border-box;
 }
-
 @media (max-width: 600px) {
   .tiptap-content .editor-photo-gallery,
   .preview-body .editor-photo-gallery {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
-
   .tiptap-content .editor-photo-gallery img,
   .preview-body .editor-photo-gallery img {
     height: 150px;
   }
 }
-
 /* Carrossel de fotos */
 .tiptap-content .editor-photo-gallery,
 .preview-body .editor-photo-gallery {
@@ -306,7 +267,6 @@
   background: #fffdf9;
   box-sizing: border-box;
 }
-
 /* Cada imagem ocupa um espaço do carrossel */
 .tiptap-content .editor-photo-gallery > img,
 .preview-body .editor-photo-gallery > img,
@@ -318,7 +278,6 @@
   scroll-snap-align: start;
   box-sizing: border-box;
 }
-
 /* Imagens */
 .tiptap-content .editor-photo-gallery img,
 .preview-body .editor-photo-gallery img {
@@ -329,7 +288,6 @@
   object-fit: contain;
   background: #f5f0eb;
 }
-
 /* Galeria vazia */
 .tiptap-content .editor-photo-gallery > p {
   min-height: 90px;
@@ -339,11 +297,9 @@
   border: 1px dashed #7d2630;
   color: #7c6c64;
 }
-
 .tiptap-content .editor-photo-gallery > p::before {
   content: "+ Adicionar fotos à galeria";
 }
-
 /* Telas menores */
 @media (max-width: 600px) {
   .tiptap-content .editor-photo-gallery > img,
@@ -352,7 +308,6 @@
   .preview-body .editor-photo-gallery > p {
     flex-basis: 90%;
   }
-
   .tiptap-content .editor-photo-gallery img,
   .preview-body .editor-photo-gallery img {
     height: 180px;

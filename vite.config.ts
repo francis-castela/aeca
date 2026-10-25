@@ -1,10 +1,7 @@
-
 import { defineConfig } from "vite";
-
 export default defineConfig({
   base: "/",
   publicDir: "public",
-
   server: {
     host: "127.0.0.1",
     proxy: {
@@ -14,7 +11,6 @@ export default defineConfig({
       }
     }
   },
-
   build: {
     outDir: "dist",
     emptyOutDir: true,

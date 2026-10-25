@@ -1,5 +1,4 @@
 /* Barra inferior */
-
 .editor-statusbar {
   position: fixed;
   z-index: 5;
@@ -17,23 +16,19 @@
   border-top: 1px solid var(--color-border);
   font-size: 11px;
 }
-
 .statusbar-left {
   display: flex;
   align-items: center;
   gap: 9px;
 }
-
 .statusbar-separator {
   color: #b3a59c;
 }
-
 .zoom-controls {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-
 .zoom-controls button {
   min-width: 28px;
   min-height: 28px;
@@ -45,47 +40,38 @@
   font-size: 12px;
   transition: background 180ms ease, border-color 180ms ease;
 }
-
 .zoom-controls button:hover {
   background: #f4ece7;
   border-color: var(--color-border);
 }
-
 #zoom-value {
   min-width: 38px;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-
 #zoom-reset {
   padding: 3px 9px;
   border-color: var(--color-border);
 }
-
 /* Responsividade */
-
 @media (max-width: 900px) {
   :root {
     --workspace-padding: 22px;
   }
-
   .editor-header {
     padding-right: 18px;
     padding-left: 18px;
   }
-
   .menu-bar,
   .toolbar {
     padding-right: 14px;
     padding-left: 14px;
   }
-
   .document {
     padding-right: 42px;
     padding-left: 42px;
   }
 }
-
 @media (max-width: 600px) {
   .editor-header {
     align-items: flex-start;
@@ -93,68 +79,53 @@
     gap: 10px;
     padding: 14px;
   }
-
   .document-meta {
     justify-content: space-between;
     width: 100%;
   }
-
   .document-title {
     width: 100%;
   }
-
   .menu-bar {
     padding: 5px 8px;
   }
-
   .menu-bar button {
     padding: 7px 9px;
     font-size: 12px;
   }
-
   .toolbar {
     gap: 8px;
     padding: 8px;
   }
-
   .toolbar select {
     max-width: 115px;
   }
-
   .editor-workspace {
     min-height: calc(100vh - 250px);
     padding: 14px 10px 64px;
   }
-
   .document {
     min-height: 600px;
     padding: 32px 22px;
   }
-
   .document-heading {
     font-size: 34px;
   }
-
   .document-content p {
     font-size: 14px;
   }
-
   .editor-statusbar {
     padding-right: 10px;
     padding-left: 10px;
   }
-
   .statusbar-left {
     gap: 5px;
   }
-
   .zoom-controls {
     gap: 3px;
   }
 }
-
 /* Acessibilidade */
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -165,5 +136,3 @@
     animation-iteration-count: 1 !important;
   }
 }
-
-

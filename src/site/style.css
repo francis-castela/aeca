@@ -7,41 +7,33 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
-
 * {
   box-sizing: border-box;
 }
-
 body {
   margin: 0;
 }
-
 .cabecalho {
   padding: 2rem;
   background: #fffdf9;
 }
-
 h1,
 h2,
 h3 {
   font-family: "Bebas Neue", sans-serif;
 }
-
 nav {
   display: flex;
   flex-wrap: wrap;
   gap: 1rem;
 }
-
 a {
   color: #7D2630;
   transition: opacity 180ms ease;
 }
-
 a:hover {
   opacity: 0.7;
 }
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

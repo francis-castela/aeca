@@ -18,17 +18,14 @@
   cursor: text;
   transition: outline-color 160ms ease, box-shadow 160ms ease;
 }
-
 .tiptap-content .editor-infobox[data-alignment="left"] {
   float: left;
   margin: 4px 24px 20px 0;
 }
-
 .tiptap-content .editor-infobox[data-alignment="right"] {
   float: right;
   margin: 4px 0 20px 24px;
 }
-
 .tiptap-content .editor-infobox h3 {
   margin: 0 0 12px;
   font-family: "Bebas Neue", sans-serif;
@@ -36,29 +33,24 @@
   font-weight: 400;
   line-height: 1.2;
 }
-
 .tiptap-content .editor-infobox p {
   margin: 0 0 10px;
   font-family: "Nunito", sans-serif;
   font-size: 0.9rem;
   line-height: 1.5;
 }
-
 .tiptap-content .editor-infobox p:last-child {
   margin-bottom: 0;
 }
-
 .tiptap-content .editor-infobox:hover {
   outline: 1px solid #b99a8d;
   outline-offset: 3px;
 }
-
 .tiptap-content .editor-infobox:focus-within {
   outline: 2px solid #7D2630;
   outline-offset: 3px;
   box-shadow: 0 0 0 4px rgb(95 28 37 / 8%);
 }
-
 @media (max-width: 640px) {
   .tiptap-content .editor-infobox {
     float: none;
@@ -67,13 +59,11 @@
     margin: 16px 0;
   }
 }
-
 @media (prefers-reduced-motion: reduce) {
   .tiptap-content .editor-infobox {
     transition: none;
   }
 }
-
 /* Imagens dentro da infobox */
 .tiptap-content .editor-infobox img {
   display: block;
@@ -84,5 +74,3 @@
   margin: 8px 0;
   border-radius: 2px;
 }
-
-
