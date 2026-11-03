@@ -1,3 +1,4 @@
+@import "../shared/content.css";
 :root {
   font-family: "Nunito", sans-serif;
   color: #000000;
@@ -17,6 +18,15 @@ body {
   padding: 2rem;
   background: #fffdf9;
 }
+.marca {
+  display: inline-block;
+  margin-bottom: 0.75rem;
+  color: #000000;
+  font-family: "Bebas Neue", sans-serif;
+  font-size: 2rem;
+  line-height: 1;
+  text-decoration: none;
+}
 h1,
 h2,
 h3 {
@@ -33,6 +43,40 @@ a {
 }
 a:hover {
   opacity: 0.7;
+}
+nav a[aria-current="page"] {
+  font-weight: 800;
+}
+.pagina {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 4rem;
+  overflow-wrap: anywhere;
+}
+.pagina-titulo {
+  margin: 0 0 2rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid #e6dcd5;
+  font-size: clamp(32px, 4vw, 46px);
+  font-weight: 400;
+  line-height: 1.12;
+  letter-spacing: 0.3px;
+}
+.pagina-lista {
+  padding-left: 1.25rem;
+  line-height: 1.8;
+}
+.page-content {
+  font-size: 15px;
+  line-height: 1.85;
+}
+.page-content p {
+  margin: 0 0 18px;
+}
+.page-content::after {
+  content: "";
+  display: block;
+  clear: both;
 }
 @media (prefers-reduced-motion: reduce) {
   *,

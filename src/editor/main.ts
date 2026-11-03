@@ -1,5 +1,6 @@
 import "./style.css";
 import { Editor, Extension, Node, mergeAttributes } from "@tiptap/core";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { CellSelection, TableMap } from "@tiptap/pm/tables";
@@ -12,6 +13,15 @@ import TableRow from "@tiptap/extension-table-row";
 import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
 import Link from "@tiptap/extension-link";
+import siteCss from "../site/style.css?inline";
+import {
+  HOME_SLUG,
+  isValidSlug,
+  pageHref,
+  renderPageDocument,
+  slugify,
+  type PageRecord
+} from "../shared/page-renderer";
 let showFormattingMarks = false;
 const FormattingMarks = Extension.create({
   name: "formattingMarks",
@@ -103,10 +113,13 @@ const FormattingMarks = Extension.create({
     ];
   }
 });
-type Draft = {
+type PageSummary = {
+  slug: string;
   title: string;
-  content: string;
+  published: boolean;
+  updatedAt: string | null;
 };
+type LoadedPage = PageSummary & { content: string };
 const Callout = Node.create({
   name: "callout",
   group: "block",
@@ -642,6 +655,30 @@ app.innerHTML = `
       <span id="save-status" class="status">Carregando...</span>
     </div>
   </header>
+  <nav class="menu-bar" aria-label="Menu do documento">
+    <div class="file-menu">
+      <button type="button" id="file-menu-button" aria-expanded="false"
+        aria-controls="file-menu-panel">Arquivo</button>
+      <div id="file-menu-panel" class="file-menu-panel" hidden>
+        <button type="button" id="page-new">Novo documento</button>
+        <button type="button" id="page-open">Abrir páginas existentes</button>
+        <button type="button" id="page-publish">Publicar página</button>
+        <button type="button" id="page-delete" class="file-menu-danger">Excluir página</button>
+      </div>
+    </div>
+    <span id="document-location" class="document-location"></span>
+    <div class="mode-switch" role="group" aria-label="Modo de visualização">
+      <button type="button" id="mode-edit" aria-pressed="true">Editar</button>
+      <button type="button" id="mode-preview" aria-pressed="false">Prévia do site</button>
+    </div>
+  </nav>
+  <div class="visually-hidden" aria-hidden="true">
+    <input id="page-published" type="checkbox" tabindex="-1" />
+  </div>
+  <div id="page-notice" class="inline-notice inline-notice-error" role="alert" hidden>
+    <span id="page-notice-text"></span>
+    <button type="button" id="page-notice-close" class="page-button" aria-label="Fechar aviso">Fechar</button>
+  </div>
   <section class="toolbar" aria-label="Barra de ferramentas">
     <div class="toolbar-group">
       <button type="button" class="tool-button" data-action="undo" title="Desfazer">↶</button>
@@ -727,11 +764,16 @@ app.innerHTML = `
         <div id="document-preview" class="document-content"></div>
         <div id="rich-editor" class="rich-editor" aria-label="Área de edição"></div>
         <p class="editor-hint">
-          O conteúdo é salvo localmente no projeto. Nada é publicado automaticamente.
+          O documento só é gravado como arquivo HTML ao usar Arquivo → Publicar página (Ctrl+S). Ele entra no site após um novo build/deploy.
         </p>
       </article>
     </div>
   </main>
+  <section id="page-preview" class="page-preview" aria-label="Prévia do site público" hidden>
+    <p id="preview-note" class="preview-note"></p>
+    <iframe id="preview-frame" class="preview-frame" title="Prévia da página como será publicada"
+      sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
+  </section>
   <footer class="editor-statusbar">
     <div class="statusbar-left">
       <span>Editor A.E.C.A.</span>
@@ -749,6 +791,23 @@ app.innerHTML = `
 const titleInput = getElement("#page-title", HTMLInputElement);
 const previewElement = getElement("#document-preview", HTMLElement);
 const saveStatus = getElement("#save-status", HTMLElement);
+const pageOpenButton = getElement("#page-open", HTMLButtonElement);
+const pagePublishButton = getElement("#page-publish", HTMLButtonElement);
+const fileMenuButton = getElement("#file-menu-button", HTMLButtonElement);
+const fileMenuPanel = getElement("#file-menu-panel", HTMLDivElement);
+document.body.append(fileMenuPanel);
+const documentLocation = getElement("#document-location", HTMLElement);
+const pageNotice = getElement("#page-notice", HTMLElement);
+const pageNoticeText = getElement("#page-notice-text", HTMLElement);
+const pageNoticeClose = getElement("#page-notice-close", HTMLButtonElement);
+const pageNewButton = getElement("#page-new", HTMLButtonElement);
+const pagePublished = getElement("#page-published", HTMLInputElement);
+const pageDeleteButton = getElement("#page-delete", HTMLButtonElement);
+const modeEditButton = getElement("#mode-edit", HTMLButtonElement);
+const modePreviewButton = getElement("#mode-preview", HTMLButtonElement);
+const previewSection = getElement("#page-preview", HTMLElement);
+const previewFrame = getElement("#preview-frame", HTMLIFrameElement);
+const previewNote = getElement("#preview-note", HTMLElement);
 const wordCount = getElement("#word-count", HTMLElement);
 const documentElement = getElement(".document", HTMLElement);
 const zoomValue = getElement("#zoom-value", HTMLElement);
@@ -865,10 +924,14 @@ cardToolbar.innerHTML = `
 document.querySelector(".toolbar")?.append(cardToolbar);
 let activeCardPosition: number | null = null;
 let activeCardGridPosition: number | null = null;
-let saveSequence = 0;
+let pages: PageSummary[] = [];
+let currentSlug: string | null = null;
+let knownUpdatedAt: string | null = null;
+let dirty = false;
+let isLoadingPage = false;
+let mode: "edit" | "preview" = "edit";
 let zoom = 100;
 let editor: Editor;
-let saveTimer: ReturnType<typeof setTimeout> | undefined;
 function updateWordCount(): void {
   const text = `${titleInput.value} ${editor.getText()}`.trim();
   const count = text ? text.split(/\s+/).filter(Boolean).length : 0;
@@ -876,39 +939,520 @@ function updateWordCount(): void {
 }
 function updatePreview(): void {
   updateWordCount();
+  if (mode === "preview") renderPreview();
 }
-async function saveDraft(): Promise<void> {
-  const sequence = ++saveSequence;
-  const draft: Draft = {
-    title: titleInput.value,
-    content: editor.getHTML()
-  };
-  try {
-    const response = await fetch("/api/draft", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(draft)
-    });
-    if (!response.ok) {
-      throw new Error(`Falha ao salvar: HTTP ${response.status}`);
-    }
-    if (sequence === saveSequence) {
-      saveStatus.textContent = "Salvo localmente";
-    }
-  } catch (error) {
-    console.error("Falha ao salvar o rascunho:", error);
-    if (sequence === saveSequence) {
-      saveStatus.textContent = "Erro ao salvar";
-    }
+function encodeSlug(slug: string): string {
+  return slug.split("/").map(encodeURIComponent).join("/");
+}
+function renderPageList(): void {
+  pageOpenButton.disabled = false;
+  pagePublishButton.disabled = isLoadingPage;
+  pageDeleteButton.disabled = !currentSlug;
+  if (!currentSlug) {
+    documentLocation.textContent = "Novo documento · ainda não publicado";
+  } else {
+    documentLocation.textContent = `/${currentSlug}.html · ${
+      pagePublished.checked ? "publicado" : "rascunho"
+    }`;
   }
 }
+// ---------------------------------------------------------------------
+// Avisos e diálogos não bloqueantes (sem alert/confirm/prompt nativos).
+// Usam <dialog> com showModal: foco preso, Esc cancela, e o JavaScript
+// da página continua rodando.
+// ---------------------------------------------------------------------
+function notify(message: string): void {
+  pageNoticeText.textContent = message;
+  pageNotice.hidden = false;
+}
+function clearNotice(): void {
+  pageNotice.hidden = true;
+  pageNoticeText.textContent = "";
+}
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+// Abre um diálogo modal. `setup` recebe o elemento e uma função `finish`
+// que o fecha resolvendo a promessa; fechar por Esc resolve `null`.
+function openModal<T>(
+  className: string,
+  html: string,
+  setup: (dialog: HTMLDialogElement, finish: (value: T | null) => void) => void
+): Promise<T | null> {
+  return new Promise((resolve) => {
+    const opener =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const dialog = document.createElement("dialog");
+    dialog.className = `app-dialog ${className}`;
+    dialog.innerHTML = html;
+    let result: T | null = null;
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      opener?.focus();
+      resolve(result);
+    });
+    document.body.append(dialog);
+    setup(dialog, (value) => {
+      result = value;
+      dialog.close();
+    });
+    dialog.showModal();
+  });
+}
+async function confirmDialog(options: {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  danger?: boolean;
+}): Promise<boolean> {
+  const answer = await openModal<boolean>(
+    "confirm-dialog",
+    `<form method="dialog">
+      <h2>${escapeHtml(options.title)}</h2>
+      <p>${escapeHtml(options.message)}</p>
+      <div class="app-dialog-actions">
+        <button type="button" data-cancel autofocus>Cancelar</button>
+        <button type="button" data-ok class="${options.danger ? "danger" : "primary"}">${escapeHtml(options.confirmLabel)}</button>
+      </div>
+    </form>`,
+    (dialog, finish) => {
+      dialog
+        .querySelector("[data-cancel]")!
+        .addEventListener("click", () => finish(false));
+      dialog
+        .querySelector("[data-ok]")!
+        .addEventListener("click", () => finish(true));
+    }
+  );
+  return answer === true;
+}
+// Pastas de páginas para organizar o conteúdo sem expor caminhos internos.
+function knownFolders(): string[] {
+  const folders = new Set<string>();
+  for (const page of pages) {
+    const parts = page.slug.split("/").slice(0, -1);
+    for (let index = 1; index <= parts.length; index++) {
+      folders.add(parts.slice(0, index).join("/"));
+    }
+  }
+  folders.add(`espetaculos/${new Date().getFullYear()}`);
+  return [...folders].sort((a, b) => a.localeCompare(b));
+}
+function splitSlug(slug: string): { folder: string; name: string } {
+  const index = slug.lastIndexOf("/");
+  return index < 0
+    ? { folder: "", name: slug }
+    : { folder: slug.slice(0, index), name: slug.slice(index + 1) };
+}
+function joinSlug(folder: string, name: string): string {
+  return [folder, name].filter(Boolean).join("/");
+}
+async function openLocationDialog(options: {
+  mode: "create" | "move";
+  title?: string;
+  slug?: string;
+}): Promise<{ title: string; slug: string } | null> {
+  const create = options.mode === "create";
+  const initial = splitSlug(options.slug ?? "");
+  const folders = knownFolders();
+  const NEW_FOLDER = "\u0000new";
+  const folderLabel = (folder: string): string =>
+    folder
+      .split("/")
+      .map((part) =>
+        part === "espetaculos"
+          ? "Espetáculos"
+          : part.charAt(0).toUpperCase() + part.slice(1)
+      )
+      .join(" · ");
+  const folderOptions = [
+    `<option value="">Páginas principais</option>`,
+    ...folders.map(
+      (folder) =>
+        `<option value="${escapeHtml(folder)}">${escapeHtml(folderLabel(folder))}</option>`
+    ),
+    `<option value="${NEW_FOLDER}">Criar nova seção…</option>`
+  ].join("");
+  return openModal<{ title: string; slug: string }>(
+    "location-dialog",
+    `<form method="dialog" novalidate>
+      <h2>${create ? "Novo documento" : "Alterar endereço do documento"}</h2>
+      ${
+        create
+          ? `<label for="loc-title">Título</label>
+             <input id="loc-title" type="text" autocomplete="off" />`
+          : ""
+      }
+      ${
+        create
+          ? ""
+          : `<label for="loc-folder">Pasta</label>
+             <select id="loc-folder">${folderOptions}</select>
+             <div data-new-folder-row hidden>
+               <label for="loc-new-folder">Nome da pasta</label>
+               <input id="loc-new-folder" type="text" spellcheck="false" autocomplete="off" placeholder="Espetáculos / 2026" />
+             </div>`
+      }
+      <details class="loc-help">
+        <summary>${create ? "Endereço da página" : "Endereço e opções avançadas"}</summary>
+        <label for="loc-name">Endereço do site</label>
+        <div class="loc-name-row">
+          <input id="loc-name" type="text" spellcheck="false" autocomplete="off" aria-describedby="loc-preview loc-error" />
+          <span class="slug-affix">.html</span>
+        </div>
+        <p id="loc-preview" class="loc-preview"></p>
+      </details>
+      <p id="loc-error" class="loc-error" role="alert"></p>
+      ${
+        create
+          ? ""
+          : `<p class="loc-warning">Links e QR codes que apontam para o endereço antigo deixarão de funcionar quando a página for publicada.</p>`
+      }
+      <div class="app-dialog-actions">
+        <button type="button" data-cancel>Cancelar</button>
+        <button type="submit" class="primary">${create ? "Criar documento" : "Salvar endereço"}</button>
+      </div>
+    </form>`,
+    (dialog, finish) => {
+      const form = dialog.querySelector("form")!;
+      const titleField = dialog.querySelector<HTMLInputElement>("#loc-title");
+      const folderField = dialog.querySelector<HTMLSelectElement>("#loc-folder");
+      const newFolderRow = dialog.querySelector<HTMLElement>("[data-new-folder-row]");
+      const newFolderField = dialog.querySelector<HTMLInputElement>("#loc-new-folder");
+      const nameField = dialog.querySelector<HTMLInputElement>("#loc-name")!;
+      const preview = dialog.querySelector<HTMLElement>("#loc-preview")!;
+      const error = dialog.querySelector<HTMLElement>("#loc-error")!;
+      let nameEdited = !create;
+      if (titleField) titleField.value = options.title ?? "";
+      nameField.value = initial.name;
+      if (folderField && newFolderField) {
+        if (!folders.includes(initial.folder) && initial.folder) {
+          folderField.value = NEW_FOLDER;
+          newFolderField.value = initial.folder;
+        } else {
+          folderField.value = initial.folder;
+        }
+      }
+      const currentFolder = (): string =>
+        !folderField
+          ? ""
+          : folderField.value === NEW_FOLDER
+            ? slugify(newFolderField?.value ?? "")
+            : folderField.value;
+      const currentName = (): string =>
+        create && !nameEdited
+          ? slugify(titleField?.value ?? "")
+          : slugify(nameField.value.replace(/\.html$/i, ""));
+      const currentSlugValue = (): string =>
+        joinSlug(currentFolder(), currentName());
+      const refresh = (): string | null => {
+        if (newFolderRow && folderField) {
+          newFolderRow.hidden = folderField.value !== NEW_FOLDER;
+        }
+        const slug = currentSlugValue();
+        let problem: string | null = null;
+        if (!slug) problem = "Informe o nome do arquivo.";
+        else if (create && slug.includes("/"))
+          problem = "O nome do arquivo não deve conter pastas.";
+        else if (!isValidSlug(slug))
+          problem =
+            "Endereço inválido ou reservado (máximo de 4 níveis; não use api, assets, editor, index, media ou 404 como pasta inicial).";
+        else if (
+          !create &&
+          slug !== options.slug &&
+          pages.some((page) => page.slug === slug)
+        )
+          problem = "Já existe uma página com esse endereço.";
+        else if (create && !titleField!.value.trim())
+          problem = "Informe o título da página.";
+        preview.textContent = slug
+          ? create
+            ? `Nome do arquivo: ${slug}.html (a pasta será escolhida a seguir)`
+            : `Endereço: /${slug}.html`
+          : "";
+        return problem;
+      };
+      const syncName = (): void => {
+        if (!nameEdited && titleField) {
+          nameField.value = slugify(titleField.value);
+        }
+      };
+      titleField?.addEventListener("input", () => {
+        syncName();
+        error.textContent = "";
+        refresh();
+      });
+      nameField.addEventListener("input", () => {
+        nameEdited = true;
+        error.textContent = "";
+        // "pasta/arquivo" digitado no nome vira pasta + arquivo.
+        refresh();
+      });
+      folderField?.addEventListener("change", () => {
+        error.textContent = "";
+        refresh();
+        if (folderField.value === NEW_FOLDER) newFolderField?.focus();
+      });
+      newFolderField?.addEventListener("input", () => {
+        error.textContent = "";
+        refresh();
+      });
+      dialog
+        .querySelector("[data-cancel]")!
+        .addEventListener("click", () => finish(null));
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const problem = refresh();
+        if (problem) {
+          error.textContent = problem;
+          return;
+        }
+        finish({
+          title: titleField?.value.trim() ?? options.title ?? "",
+          slug: create ? currentName() : currentSlugValue()
+        });
+      });
+      syncName();
+      refresh();
+      (titleField ?? nameField).focus();
+    }
+  );
+}
+async function choosePageFolder(initialFolder = ""): Promise<string | null> {
+  const response = await fetch("/api/page-folders", { cache: "no-store" });
+  if (!response.ok) throw new Error(await readError(response));
+  const data: { folders: string[] } = await response.json();
+  const folders = new Set(data.folders);
+  let currentFolder = folders.has(initialFolder) ? initialFolder : "";
+
+  return openModal<string>(
+    "folder-picker-dialog",
+    `<div class="folder-picker">
+      <h2>Escolher pasta do projeto</h2>
+      <p class="folder-picker-help">Escolha a pasta onde o documento será salvo.</p>
+      <nav class="folder-breadcrumb" aria-label="Local atual"></nav>
+      <ul class="folder-list" aria-label="Pastas"></ul>
+      <p class="folder-empty" hidden>Esta pasta não contém outras pastas.</p>
+      <form class="folder-create-form" hidden>
+        <label for="new-project-folder">Nome da nova pasta</label>
+        <div class="folder-create-row">
+          <input id="new-project-folder" type="text" autocomplete="off" placeholder="Ex.: 2026" />
+          <button type="submit">Criar pasta</button>
+        </div>
+        <p class="folder-error" role="alert"></p>
+      </form>
+      <div class="app-dialog-actions">
+        <button type="button" data-folder-cancel>Cancelar</button>
+        <button type="button" class="primary" data-folder-select>Usar esta pasta</button>
+      </div>
+    </div>`,
+    (dialog, finish) => {
+      const breadcrumb = dialog.querySelector<HTMLElement>(".folder-breadcrumb")!;
+      const list = dialog.querySelector<HTMLUListElement>(".folder-list")!;
+      const empty = dialog.querySelector<HTMLElement>(".folder-empty")!;
+      const createForm = dialog.querySelector<HTMLFormElement>(".folder-create-form")!;
+      const newFolderInput =
+        dialog.querySelector<HTMLInputElement>("#new-project-folder")!;
+      const folderError = dialog.querySelector<HTMLElement>(".folder-error")!;
+
+      const render = (): void => {
+        breadcrumb.replaceChildren();
+        const segments = currentFolder ? currentFolder.split("/") : [];
+        const crumbs = [
+          { label: "Páginas principais", path: "" },
+          ...segments.map((segment, index) => ({
+            label: segment === "espetaculos"
+              ? "Espetáculos"
+              : segment.charAt(0).toUpperCase() + segment.slice(1),
+            path: segments.slice(0, index + 1).join("/")
+          }))
+        ];
+        crumbs.forEach((crumb, index) => {
+          if (index > 0) breadcrumb.append(document.createTextNode(" / "));
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = crumb.label;
+          if (index === crumbs.length - 1) button.setAttribute("aria-current", "page");
+          button.addEventListener("click", () => {
+            currentFolder = crumb.path;
+            createForm.hidden = true;
+            render();
+          });
+          breadcrumb.append(button);
+        });
+
+        list.replaceChildren();
+        const prefix = currentFolder ? `${currentFolder}/` : "";
+        const children = [...folders]
+          .filter((folder) => folder.startsWith(prefix))
+          .map((folder) => folder.slice(prefix.length))
+          .filter((remainder) => remainder.length > 0 && !remainder.includes("/"))
+          .sort((a, b) => a.localeCompare(b));
+        for (const child of children) {
+          const item = document.createElement("li");
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "folder-item";
+          button.textContent = `📁  ${child === "espetaculos" ? "Espetáculos" : child}`;
+          button.setAttribute("aria-label", `Abrir pasta ${child}`);
+          button.addEventListener("click", () => {
+            currentFolder = joinSlug(currentFolder, child);
+            createForm.hidden = true;
+            render();
+          });
+          item.append(button);
+          list.append(item);
+        }
+        empty.hidden = children.length > 0;
+        const selectButton =
+          dialog.querySelector<HTMLButtonElement>("[data-folder-select]")!;
+        const folderTooDeep =
+          currentFolder.split("/").filter(Boolean).length > 3;
+        selectButton.disabled = folderTooDeep;
+        selectButton.textContent = folderTooDeep
+          ? "Pasta muito profunda para uma página"
+          : currentFolder
+            ? "Salvar nesta pasta"
+            : "Salvar na pasta principal";
+      };
+
+      dialog
+        .querySelector("[data-folder-cancel]")!
+        .addEventListener("click", () => finish(null));
+      dialog
+        .querySelector("[data-folder-select]")!
+        .addEventListener("click", () => finish(currentFolder));
+      const newFolderButton = document.createElement("button");
+      newFolderButton.type = "button";
+      newFolderButton.className = "folder-new-button";
+      newFolderButton.textContent = "Nova pasta";
+      newFolderButton.addEventListener("click", () => {
+        createForm.hidden = !createForm.hidden;
+        if (!createForm.hidden) newFolderInput.focus();
+      });
+      breadcrumb.insertAdjacentElement("afterend", newFolderButton);
+      createForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const name = slugify(newFolderInput.value.trim());
+        const folder = joinSlug(currentFolder, name);
+        if (
+          !name ||
+          name.includes("/") ||
+          !isValidSlug(folder) ||
+          folder.split("/").length > 3
+        ) {
+          folderError.textContent = "Informe um nome válido para a pasta.";
+          return;
+        }
+        if (folders.has(folder)) {
+          folderError.textContent = "Já existe uma pasta com esse nome.";
+          return;
+        }
+        try {
+          const createResponse = await fetch("/api/page-folders", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ folder })
+          });
+          if (!createResponse.ok) throw new Error(await readError(createResponse));
+          folders.add(folder);
+          currentFolder = folder;
+          newFolderInput.value = "";
+          createForm.hidden = true;
+          folderError.textContent = "";
+          render();
+        } catch (error) {
+          console.error("Falha ao criar a pasta:", error);
+          folderError.textContent =
+            error instanceof Error ? error.message : "Não foi possível criar a pasta.";
+        }
+      });
+      render();
+      dialog.querySelector<HTMLButtonElement>("[data-folder-select]")!.focus();
+    }
+  );
+}
+// Lista de páginas existentes, com busca.
+async function openPagesDialog(): Promise<string | null> {
+  return openModal<string>(
+    "pages-dialog",
+    `<div class="pages-dialog-inner">
+      <h2>Abrir página existente</h2>
+      <label for="pages-search">Buscar por título ou endereço</label>
+      <input id="pages-search" type="search" autocomplete="off" />
+      <ul class="pages-list" aria-label="Páginas existentes"></ul>
+      <p class="pages-empty" hidden>Nenhuma página encontrada.</p>
+      <div class="app-dialog-actions">
+        <button type="button" data-cancel>Fechar</button>
+      </div>
+    </div>`,
+    (dialog, finish) => {
+      const search = dialog.querySelector<HTMLInputElement>("#pages-search")!;
+      const list = dialog.querySelector<HTMLUListElement>(".pages-list")!;
+      const empty = dialog.querySelector<HTMLElement>(".pages-empty")!;
+      const render = (): void => {
+        const query = slugify(search.value) || search.value.trim().toLowerCase();
+        const matches = pages.filter((page) =>
+          `${slugify(page.title)} ${page.title.toLowerCase()} ${page.slug}`.includes(
+            query
+          )
+        );
+        list.replaceChildren();
+        for (const page of matches) {
+          const item = document.createElement("li");
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "pages-item";
+          if (page.slug === currentSlug) button.setAttribute("aria-current", "true");
+          const title = document.createElement("strong");
+          title.textContent = page.title.trim() || "(sem título)";
+          const meta = document.createElement("span");
+          meta.textContent = `/${page.slug}.html · ${page.published ? "No site" : "Rascunho"}${
+            page.slug === currentSlug ? " · aberto agora" : ""
+          }`;
+          button.append(title, meta);
+          button.addEventListener("click", () => finish(page.slug));
+          item.append(button);
+          list.append(item);
+        }
+        empty.hidden = matches.length > 0;
+      };
+      search.addEventListener("input", render);
+      dialog
+        .querySelector("[data-cancel]")!
+        .addEventListener("click", () => finish(null));
+      render();
+      search.focus();
+    }
+  );
+}
+async function readError(response: Response): Promise<string> {
+  try {
+    const data: { error?: string } = await response.json();
+    return data.error ?? `HTTP ${response.status}`;
+  } catch {
+    return `HTTP ${response.status}`;
+  }
+}
+// Não há salvamento automático: o arquivo HTML só é gravado em
+// "Publicar página". Aqui apenas se marca o documento como alterado.
 function scheduleSave(): void {
+  if (isLoadingPage) return;
+  if (!currentSlug && !titleInput.value.trim() && !editor.getText().trim()) {
+    dirty = false;
+    saveStatus.textContent = "Novo documento em branco";
+    updatePreview();
+    return;
+  }
+  dirty = true;
   updatePreview();
-  saveStatus.textContent = "Salvando...";
-  if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    void saveDraft();
-  }, 400);
+  saveStatus.textContent = "Alterações ainda não publicadas";
 }
 function updateZoom(): void {
   documentElement.style.zoom = `${zoom}%`;
@@ -1083,6 +1627,19 @@ editor = new Editor({
       spellcheck: "true"
     },
     handleClickOn(view, position, node, nodePosition, event, direct) {
+      if (
+        direct &&
+        node.type.name === "photoGallery" &&
+        node.childCount === 0
+      ) {
+        view.dispatch(
+          view.state.tr.setSelection(
+            NodeSelection.create(view.state.doc, nodePosition)
+          )
+        );
+        pickGalleryPhotos();
+        return true;
+      }
       if (!direct || node.type.name !== "infobox") {
         return false;
       }
@@ -1681,6 +2238,7 @@ mediaRenameSave.addEventListener("click", async () => {
   try {
     mediaRenameSave.disabled = true;
     mediaStatus.textContent = "Renomeando imagem...";
+    // O servidor atualiza as páginas salvas: grava o que está pendente antes.
     const response = await fetch(
       `/api/media/${encodeURIComponent(mediaItemToRename.name)}/rename`,
       {
@@ -1703,6 +2261,7 @@ mediaRenameSave.addEventListener("click", async () => {
       return;
     }
     const oldUrl = mediaItemToRename.url;
+    await syncKnownTimestamp();
     const transaction = editor.state.tr;
     editor.state.doc.descendants((node, position) => {
       if (
@@ -1786,50 +2345,9 @@ mediaDialog
     input.addEventListener("change", async () => {
       const file = input.files?.[0];
       if (!file) return;
-      const allowedTypes = [
-        "image/jpeg",
-        "image/png",
-        "image/webp",
-        "image/gif"
-      ];
-      if (!allowedTypes.includes(file.type)) {
-        window.alert("Selecione uma imagem JPG, PNG, WebP ou GIF.");
-        return;
-      }
-      if (file.size > 8 * 1024 * 1024) {
-        window.alert("A imagem deve ter no máximo 8 MB.");
-        return;
-      }
       try {
         mediaStatus.textContent = "Enviando imagem...";
-        const base64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => {
-            if (typeof reader.result !== "string") {
-              reject(new Error("Não foi possível ler a imagem."));
-              return;
-            }
-            resolve(reader.result.split(",")[1] ?? "");
-          };
-          reader.onerror = () => {
-            reject(new Error("Erro ao ler o arquivo."));
-          };
-          reader.readAsDataURL(file);
-        });
-        const response = await fetch("/api/media", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            type: file.type,
-            data: base64
-          })
-        });
-        const result = await response.json();
-        if (!response.ok || typeof result.url !== "string") {
-          throw new Error(result.error || "Falha ao enviar a imagem.");
-        }
+        await uploadImageFile(file);
         await openMediaLibrary();
         mediaStatus.textContent = "Imagem enviada. Selecione-a para inserir no documento.";
       } catch (error) {
@@ -1923,28 +2441,16 @@ async function openMediaLibrary(): Promise<void> {
       deleteButton.addEventListener("click", async () => {
         const currentHtml = editor.getHTML();
         if (currentHtml.includes(item.url)) {
-          window.alert(
-            "Esta imagem está sendo usada no documento aberto e não pode ser excluída."
-          );
+          mediaStatus.textContent =
+            "Esta imagem está sendo usada no documento aberto e não pode ser excluída.";
           return;
         }
-        const draftResponse = await fetch("/api/draft");
-        if (!draftResponse.ok) {
-          window.alert(
-            "Não foi possível verificar o rascunho salvo. A imagem não foi excluída."
-          );
-          return;
-        }
-        const draft: { content?: string } = await draftResponse.json();
-        if (draft.content?.includes(item.url)) {
-          window.alert(
-            "Esta imagem está sendo usada no rascunho salvo e não pode ser excluída."
-          );
-          return;
-        }
-        const confirmed = window.confirm(
-          `Deseja excluir permanentemente a imagem "${item.name}"? Esta ação não pode ser desfeita.`
-        );
+        const confirmed = await confirmDialog({
+          title: "Excluir imagem",
+          message: `Excluir permanentemente “${item.name}”? Esta ação não pode ser desfeita.`,
+          confirmLabel: "Excluir",
+          danger: true
+        });
         if (!confirmed) return;
         try {
           const response = await fetch(
@@ -1958,11 +2464,10 @@ async function openMediaLibrary(): Promise<void> {
           await openMediaLibrary();
         } catch (error) {
           console.error("Erro ao excluir imagem:", error);
-          window.alert(
+          mediaStatus.textContent =
             error instanceof Error
               ? error.message
-              : "Não foi possível excluir a imagem."
-          );
+              : "Não foi possível excluir a imagem.";
         }
       });
       button.addEventListener("click", () => {
@@ -2043,21 +2548,148 @@ document.addEventListener("click", (event) => {
     });
   }
 });
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+async function imageMimeType(file: File): Promise<string> {
+  if (IMAGE_TYPES.includes(file.type)) return file.type;
+  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (
+    bytes.length >= 8 &&
+    [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every(
+      (byte, index) => bytes[index] === byte
+    )
+  ) {
+    return "image/png";
+  }
+  const signature = new TextDecoder().decode(bytes);
+  if (signature.startsWith("GIF87a") || signature.startsWith("GIF89a")) {
+    return "image/gif";
+  }
+  if (signature.slice(0, 4) === "RIFF" && signature.slice(8, 12) === "WEBP") {
+    return "image/webp";
+  }
+  throw new Error(`“${file.name}”: selecione uma imagem JPG, PNG, WebP ou GIF.`);
+}
+async function uploadImageFile(file: File): Promise<string> {
+  if (file.size > 8 * 1024 * 1024) {
+    throw new Error(`“${file.name}”: a imagem deve ter no máximo 8 MB.`);
+  }
+  const type = await imageMimeType(file);
+  const base64 = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== "string") {
+        reject(new Error("Não foi possível ler a imagem."));
+        return;
+      }
+      resolve(reader.result.split(",")[1] ?? "");
+    };
+    reader.onerror = () => reject(new Error("Erro ao ler o arquivo."));
+    reader.readAsDataURL(file);
+  });
+  const response = await fetch("/api/media", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ type, data: base64 })
+  });
+  const result = await response.json();
+  if (!response.ok || typeof result.url !== "string") {
+    throw new Error(result.error || "Falha ao enviar a imagem.");
+  }
+  return result.url;
+}
+// Galeria que contém a seleção atual (ou null).
+function findActiveGallery(): { node: ProseMirrorNode; pos: number } | null {
+  const { selection } = editor.state;
+  if (
+    selection instanceof NodeSelection &&
+    selection.node.type.name === "photoGallery"
+  ) {
+    return { node: selection.node, pos: selection.from };
+  }
+  const { $from } = selection;
+  for (let depth = $from.depth; depth > 0; depth--) {
+    if ($from.node(depth).type.name === "photoGallery") {
+      return { node: $from.node(depth), pos: $from.before(depth) };
+    }
+  }
+  return null;
+}
+// Insere fotos: se o cursor está numa galeria, acrescenta ao final dela;
+// senão cria uma galeria já com as fotos (nunca uma galeria vazia, em que
+// não seria possível digitar nem inserir nada).
+function insertGalleryImages(images: { src: string; alt: string }[]): void {
+  const nodes = images.map(({ src, alt }) => ({
+    type: "image",
+    attrs: { src, alt }
+  }));
+  const active = findActiveGallery();
+  if (active) {
+    editor
+      .chain()
+      .focus()
+      .insertContentAt(active.pos + active.node.nodeSize - 1, nodes)
+      .run();
+  } else {
+    editor
+      .chain()
+      .focus()
+      .insertContent([{ type: "photoGallery", content: nodes }, { type: "paragraph" }])
+      .run();
+  }
+}
+function captureEditorSelection(): () => void {
+  const bookmark = editor.state.selection.getBookmark();
+  return () => {
+    const state = editor.state;
+    editor.view.dispatch(state.tr.setSelection(bookmark.resolve(state.doc)));
+  };
+}
+function pickGalleryPhotos(): void {
+  const restoreSelection = captureEditorSelection();
+  const input = document.createElement("input");
+  input.type = "file";
+  input.multiple = true;
+  input.accept = IMAGE_TYPES.join(",");
+  input.addEventListener("change", async () => {
+    const files = [...(input.files ?? [])];
+    if (files.length === 0) return;
+    const uploaded: { src: string; alt: string }[] = [];
+    try {
+      for (const [index, file] of files.entries()) {
+        saveStatus.textContent = `Enviando foto ${index + 1} de ${files.length}...`;
+        uploaded.push({ src: await uploadImageFile(file), alt: file.name });
+      }
+    } catch (error) {
+      console.error("Erro ao enviar fotos da galeria:", error);
+      notify(
+        error instanceof Error ? error.message : "Não foi possível enviar as fotos."
+      );
+    }
+    saveStatus.textContent = "Salvando...";
+    if (uploaded.length > 0) {
+      try {
+        restoreSelection();
+        insertGalleryImages(uploaded);
+        updatePreview();
+        updateToolbar();
+      } catch (error) {
+        console.error("Falha ao restaurar a posição da galeria:", error);
+        notify("As fotos foram enviadas, mas não foi possível restaurar o cursor para inseri-las.");
+      }
+    }
+  });
+  input.click();
+}
 insertMenu.querySelectorAll<HTMLButtonElement>("[data-insert]").forEach((button) => {
   button.addEventListener("click", () => {
     const action = button.dataset.insert;
     switch (action) {
       case "photo-gallery": {
-        editor
-          .chain()
-          .focus()
-          .insertContent({
-            type: "photoGallery"
-          })
-          .run();
         insertMenu.hidden = true;
-        updatePreview();
-        updateToolbar();
+        pickGalleryPhotos();
         break;
       }
       case "image-url": {
@@ -2092,7 +2724,7 @@ insertMenu.querySelectorAll<HTMLButtonElement>("[data-insert]").forEach((button)
           event.preventDefault();
           const url = input.value.trim();
           if (!/^https?:\/\/\S+$/i.test(url)) {
-            window.alert("Informe um endereço iniciado por http:// ou https://.");
+            notify("Informe um endereço iniciado por http:// ou https://.");
             return;
           }
           editor.chain().focus().setImage({ src: url }).run();
@@ -2109,71 +2741,27 @@ insertMenu.querySelectorAll<HTMLButtonElement>("[data-insert]").forEach((button)
         insertMenu.hidden = true;
         break;
       case "image": {
+        const restoreSelection = captureEditorSelection();
         const input = document.createElement("input");
         input.type = "file";
         input.accept = "image/jpeg,image/png,image/webp,image/gif";
         input.addEventListener("change", async () => {
           const file = input.files?.[0];
           if (!file) return;
-          if (file.size > 8 * 1024 * 1024) {
-            window.alert("A imagem deve ter no máximo 8 MB.");
-            return;
-          }
-          const allowedTypes = [
-            "image/jpeg",
-            "image/png",
-            "image/webp",
-            "image/gif"
-          ];
-          if (!allowedTypes.includes(file.type)) {
-            window.alert("Selecione uma imagem JPG, PNG, WebP ou GIF.");
-            return;
-          }
           try {
             saveStatus.textContent = "Enviando imagem...";
-            const base64 = await new Promise<string>((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => {
-                const result = reader.result;
-                if (typeof result !== "string") {
-                  reject(new Error("Não foi possível ler a imagem."));
-                  return;
-                }
-                resolve(result.split(",")[1] ?? "");
-              };
-              reader.onerror = () => {
-                reject(new Error("Erro ao ler o arquivo."));
-              };
-              reader.readAsDataURL(file);
-            });
-            const response = await fetch("/api/media", {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json"
-              },
-              body: JSON.stringify({
-                type: file.type,
-                data: base64
-              })
-            });
-            const result = await response.json();
-            if (!response.ok || typeof result.url !== "string") {
-              throw new Error(result.error || "Falha ao enviar a imagem.");
-            }
+            const src = await uploadImageFile(file);
+            restoreSelection();
             editor
               .chain()
               .focus()
-              .setImage({ src: result.url, alt: file.name })
+              .setImage({ src, alt: file.name })
               .run();
             updatePreview();
             updateToolbar();
           } catch (error) {
             console.error("Erro ao inserir imagem:", error);
-            window.alert(
-              error instanceof Error
-                ? error.message
-                : "Não foi possível inserir a imagem."
-            );
+            notify(error instanceof Error ? error.message : "Não foi possível inserir a imagem.");
           }
         });
         input.click();
@@ -2349,45 +2937,370 @@ insertMenu.querySelectorAll<HTMLButtonElement>("[data-insert]").forEach((button)
     updateToolbar();
   });
 });
-async function loadDraft(): Promise<void> {
-  saveStatus.textContent = "Carregando...";
+// Compatibilidade com rascunhos antigos em texto simples.
+function contentToHtml(raw: string): string {
+  const content = raw.trim();
+  if (content.startsWith("<") && content.includes(">")) return content;
+  if (!content) return "<p></p>";
+  return content
+    .split("\n")
+    .map(
+      (line) =>
+        `<p>${line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") || "<br>"}</p>`
+    )
+    .join("");
+}
+// Depois que o servidor altera a página aberta (ex.: renomear imagem).
+async function syncKnownTimestamp(): Promise<void> {
+  if (!currentSlug) return;
   try {
-    const response = await fetch("/api/draft", { cache: "no-store" });
-    if (!response.ok) {
-      throw new Error(`Falha ao carregar: HTTP ${response.status}`);
+    const response = await fetch(`/api/pages/${encodeSlug(currentSlug)}`, {
+      cache: "no-store"
+    });
+    if (response.ok) {
+      const page: LoadedPage = await response.json();
+      knownUpdatedAt = page.updatedAt;
     }
-    const draft: unknown = await response.json();
-    if (
-      typeof draft !== "object" ||
-      draft === null ||
-      !("title" in draft) ||
-      !("content" in draft) ||
-      typeof draft.title !== "string" ||
-      typeof draft.content !== "string"
-    ) {
-      throw new Error("Formato de arquivo inválido.");
-    }
-    titleInput.value = draft.title;
-    // Compatibilidade com rascunhos antigos em texto simples.
-    const content = draft.content.trim();
-    if (content.startsWith("<") && content.includes(">")) {
-      editor.commands.setContent(content);
-    } else if (content) {
-      editor.commands.setContent(
-        content
-          .split("\n")
-          .map((line) => `<p>${line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") || "<br>"}</p>`)
-          .join("")
-      );
-    } else {
-      editor.commands.setContent("<p></p>");
-    }
-    saveStatus.textContent = "Arquivo carregado";
   } catch (error) {
-    console.error("Falha ao carregar o arquivo:", error);
-    saveStatus.textContent = "Erro ao carregar";
+    console.error("Falha ao atualizar a página:", error);
   }
+}
+function setEditingEnabled(enabled: boolean): void {
+  editor.setEditable(enabled);
+  titleInput.disabled = !enabled;
+  modePreviewButton.disabled = !enabled;
+  renderPageList();
+}
+function rememberPage(slug: string | null): void {
+  const url = new URL(window.location.href);
+  if (slug) {
+    url.searchParams.set("pagina", slug);
+    localStorage.setItem("aeca:pagina", slug);
+  } else {
+    url.searchParams.delete("pagina");
+  }
+  window.history.replaceState(null, "", url);
+}
+async function openPage(slug: string): Promise<void> {
+  saveStatus.textContent = "Carregando...";
+  isLoadingPage = true;
+  try {
+    const response = await fetch(`/api/pages/${encodeSlug(slug)}`, {
+      cache: "no-store"
+    });
+    if (!response.ok) throw new Error(await readError(response));
+    const page: LoadedPage = await response.json();
+    currentSlug = page.slug;
+    knownUpdatedAt = page.updatedAt;
+    dirty = false;
+    titleInput.value = page.title;
+    pagePublished.checked = page.published;
+    setEditingEnabled(true);
+    editor.commands.setContent(contentToHtml(page.content), {
+      emitUpdate: false
+    });
+    saveStatus.textContent = "Arquivo carregado";
+    rememberPage(page.slug);
+  } catch (error) {
+    console.error("Falha ao carregar a página:", error);
+    saveStatus.textContent = "Erro ao carregar";
+    notify(error instanceof Error ? error.message : "Não foi possível abrir a página.");
+  } finally {
+    isLoadingPage = false;
+  }
+  renderPageList();
   updatePreview();
   updateToolbar();
 }
-void loadDraft();
+// Documento HTML em branco, ainda sem arquivo no projeto.
+function startBlankDocument(): void {
+  isLoadingPage = true;
+  currentSlug = null;
+  knownUpdatedAt = null;
+  dirty = false;
+  titleInput.value = "";
+  pagePublished.checked = false;
+  editor.commands.setContent("<p></p>", { emitUpdate: false });
+  isLoadingPage = false;
+  setEditingEnabled(true);
+  setMode("edit");
+  rememberPage(null);
+  saveStatus.textContent = "Novo documento em branco";
+  updatePreview();
+  updateToolbar();
+}
+async function refreshPages(): Promise<void> {
+  const response = await fetch("/api/pages", { cache: "no-store" });
+  if (!response.ok) throw new Error(await readError(response));
+  const data: { pages: PageSummary[] } = await response.json();
+  pages = data.pages;
+  renderPageList();
+}
+// Pede confirmação antes de descartar alterações ainda não publicadas.
+async function confirmDiscardChanges(action: string): Promise<boolean> {
+  if (!dirty) return true;
+  return confirmDialog({
+    title: "Alterações não publicadas",
+    message: `Há alterações que ainda não foram gravadas em HTML. ${action} e descartá-las?`,
+    confirmLabel: "Descartar",
+    danger: true
+  });
+}
+async function chooseAndOpenPage(): Promise<void> {
+  try {
+    await refreshPages();
+    const slug = await openPagesDialog();
+    if (!slug) return;
+    if (slug === currentSlug && !dirty) return;
+    if (!(await confirmDiscardChanges("Abrir outra página"))) return;
+    await openPage(slug);
+  } catch (error) {
+    console.error("Falha ao carregar as páginas existentes:", error);
+    notify(error instanceof Error ? error.message : "Não foi possível carregar as páginas existentes.");
+  }
+}
+async function createPage(): Promise<void> {
+  clearNotice();
+  if (!(await confirmDiscardChanges("Criar um novo documento"))) return;
+  startBlankDocument();
+  titleInput.focus();
+}
+// Documento HTML completo, gerado pelo mesmo renderer do site público.
+function buildDocumentHtml(slug: string, title: string, content: string): string {
+  const current: PageRecord = { slug, title, content, published: true };
+  const publishedPages: PageRecord[] = pages
+    .filter((page) => page.slug !== slug && page.published)
+    .map((page) => ({ ...page, content: "", updatedAt: undefined }));
+  publishedPages.push(current);
+  return renderPageDocument(current, {
+    pages: publishedPages,
+    stylesheet: { href: "/src/site/style.css" }
+  });
+}
+// Escolhe título, nome do arquivo e pasta. Devolve null se cancelado.
+async function chooseDocumentLocation(): Promise<{ slug: string; title: string } | null> {
+  let title = titleInput.value.trim();
+  if (currentSlug) return { slug: currentSlug, title };
+  const choice = await openLocationDialog({ mode: "create", title });
+  if (!choice) return null;
+  title = choice.title;
+  const folder = await choosePageFolder("");
+  if (folder === null) return null;
+  const folderSlug = folder
+    .split("/")
+    .filter(Boolean)
+    .map((segment) => slugify(segment));
+  if (folderSlug.some((segment) => !segment)) {
+    throw new Error("Não foi possível converter essa pasta em um endereço de página válido.");
+  }
+  const slug = joinSlug(folderSlug.join("/"), choice.slug);
+  if (!isValidSlug(slug)) {
+    throw new Error("Essa pasta é profunda demais ou reservada para o endereço de uma página.");
+  }
+  return { slug, title };
+}
+// Grava o documento como HTML no local escolhido, com status publicado.
+let publishing = false;
+async function publishPage(): Promise<void> {
+  if (publishing || isLoadingPage) return;
+  publishing = true;
+  clearNotice();
+  try {
+    const location = await chooseDocumentLocation();
+    if (!location) return;
+    const { slug, title } = location;
+    const content = editor.getHTML();
+    const overwrite = slug === currentSlug;
+    if (!overwrite && pages.some((page) => page.slug === slug)) {
+      notify("Já existe uma página com esse endereço. Escolha outra pasta ou outro nome.");
+      return;
+    }
+    saveStatus.textContent = "Publicando...";
+    const response = await fetch(
+      overwrite ? `/api/pages/${encodeSlug(slug)}` : "/api/pages",
+      {
+        method: overwrite ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(overwrite ? { expectedUpdatedAt: knownUpdatedAt } : { slug }),
+          title,
+          content,
+          published: true,
+          documentHtml: buildDocumentHtml(slug, title, content)
+        })
+      }
+    );
+    if (!response.ok) {
+      saveStatus.textContent = "Erro ao publicar";
+      notify(await readError(response));
+      return;
+    }
+    const result: { page: LoadedPage } = await response.json();
+    currentSlug = result.page.slug;
+    knownUpdatedAt = result.page.updatedAt;
+    titleInput.value = title;
+    pagePublished.checked = true;
+    dirty = false;
+    rememberPage(currentSlug);
+    await refreshPages();
+    saveStatus.textContent = "Publicado";
+    updatePreview();
+  } catch (error) {
+    console.error("Falha ao publicar a página:", error);
+    saveStatus.textContent = "Erro ao publicar";
+    notify(error instanceof Error ? error.message : "Não foi possível publicar a página.");
+  } finally {
+    publishing = false;
+    renderPageList();
+  }
+}
+async function deletePage(): Promise<void> {
+  if (!currentSlug) return;
+  const slug = currentSlug;
+  if (
+    !(await confirmDialog({
+      title: "Excluir página",
+      message: `Excluir permanentemente o arquivo /${slug}.html (“${titleInput.value.trim() || "Documento sem título"}”)? Será possível recuperar pelo histórico do projeto.`,
+      confirmLabel: "Excluir",
+      danger: true
+    }))
+  ) {
+    return;
+  }
+  try {
+    const response = await fetch(`/api/pages/${encodeSlug(slug)}`, {
+      method: "DELETE"
+    });
+    if (!response.ok) {
+      notify(await readError(response));
+      return;
+    }
+    await refreshPages();
+    startBlankDocument();
+    saveStatus.textContent = "Página excluída";
+  } catch (error) {
+    console.error("Falha ao excluir a página:", error);
+    notify("Não foi possível excluir a página.");
+  }
+}
+// Prévia = o mesmo renderer e o mesmo CSS do site publicado, em um iframe
+// isolado dos estilos do editor.
+function renderPreview(): void {
+  const previewSlug =
+    currentSlug ?? (slugify(titleInput.value) || "novo-documento");
+  const current: PageRecord = {
+    slug: previewSlug,
+    title: titleInput.value,
+    content: editor.getHTML(),
+    published: pagePublished.checked
+  };
+  const publishedPages: PageRecord[] = pages
+    .filter((page) => page.slug !== previewSlug && page.published)
+    .map((page) => ({ ...page, content: "", updatedAt: undefined }));
+  if (current.published) publishedPages.push(current);
+  previewFrame.srcdoc = renderPageDocument(current, {
+    pages: publishedPages,
+    stylesheet: { inline: siteCss },
+    preview: true
+  });
+  const address = current.slug === HOME_SLUG ? "/" : pageHref(current.slug);
+  previewNote.textContent = current.published
+    ? `Prévia exata de ${address}, como será publicada.`
+    : `Prévia de ${address}. Esta página ainda não foi publicada: use Arquivo → Publicar página.`;
+}
+function setMode(next: "edit" | "preview"): void {
+  mode = next;
+  const preview = next === "preview";
+  document.querySelector<HTMLElement>(".toolbar")!.hidden = preview;
+  document.querySelector<HTMLElement>(".editor-workspace")!.hidden = preview;
+  previewSection.hidden = !preview;
+  modeEditButton.setAttribute("aria-pressed", String(!preview));
+  modePreviewButton.setAttribute("aria-pressed", String(preview));
+  if (preview) renderPreview();
+  else editor.commands.focus();
+}
+pageOpenButton.addEventListener("click", () => void chooseAndOpenPage());
+pageNewButton.addEventListener("click", () => void createPage());
+pageDeleteButton.addEventListener("click", () => void deletePage());
+pagePublishButton.addEventListener("click", () => void publishPage());
+function setFileMenuOpen(open: boolean): void {
+  fileMenuPanel.hidden = !open;
+  fileMenuButton.setAttribute("aria-expanded", String(open));
+  if (!open) return;
+
+  const buttonRect = fileMenuButton.getBoundingClientRect();
+  const panelRect = fileMenuPanel.getBoundingClientRect();
+  const left = Math.max(
+    8,
+    Math.min(buttonRect.left, window.innerWidth - panelRect.width - 8)
+  );
+  const belowTop = buttonRect.bottom + 6;
+  const top =
+    belowTop + panelRect.height <= window.innerHeight - 8
+      ? belowTop
+      : Math.max(8, buttonRect.top - panelRect.height - 6);
+  fileMenuPanel.style.left = `${left}px`;
+  fileMenuPanel.style.top = `${top}px`;
+}
+fileMenuButton.addEventListener("click", () => {
+  setFileMenuOpen(fileMenuPanel.hidden === true);
+});
+fileMenuPanel.addEventListener("click", (event) => {
+  if ((event.target as Element).closest("button")) {
+    setFileMenuOpen(false);
+  }
+});
+const closeFileMenuOnEscape = (event: KeyboardEvent): void => {
+  if (event.key === "Escape") {
+    setFileMenuOpen(false);
+    fileMenuButton.focus();
+  }
+};
+fileMenuPanel.addEventListener("keydown", closeFileMenuOnEscape);
+fileMenuButton.addEventListener("keydown", closeFileMenuOnEscape);
+document.addEventListener("click", (event) => {
+  const target = event.target;
+  if (
+    target instanceof globalThis.Node &&
+    !fileMenuPanel.contains(target) &&
+    !fileMenuButton.contains(target)
+  ) {
+    setFileMenuOpen(false);
+  }
+});
+pageNoticeClose.addEventListener("click", clearNotice);
+modeEditButton.addEventListener("click", () => setMode("edit"));
+modePreviewButton.addEventListener("click", () => setMode("preview"));
+window.addEventListener("beforeunload", (event) => {
+  if (dirty) event.preventDefault();
+});
+window.addEventListener("keydown", (event) => {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+  const key = event.key.toLowerCase();
+  if (key === "s") {
+    event.preventDefault();
+    void publishPage();
+  } else if (key === "o") {
+    event.preventDefault();
+    void chooseAndOpenPage();
+  } else if (key === "n") {
+    event.preventDefault();
+    void createPage();
+  }
+});
+async function initialize(): Promise<void> {
+  saveStatus.textContent = "Carregando...";
+  setEditingEnabled(false);
+  try {
+    await refreshPages();
+  } catch (error) {
+    console.error("Falha ao listar as páginas:", error);
+    saveStatus.textContent = "Erro ao carregar (o servidor do editor está ativo?)";
+    return;
+  }
+  const wanted = new URL(window.location.href).searchParams.get("pagina");
+  const requested = pages.find((page) => page.slug === wanted);
+  if (requested) await openPage(requested.slug);
+  else startBlankDocument();
+}
+void initialize();

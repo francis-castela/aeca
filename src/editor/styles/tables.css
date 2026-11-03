@@ -1,37 +1,4 @@
-/* Tabelas do editor */
-.tiptap-content table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-  margin: 20px 0;
-  overflow: hidden;
-  border: 1px solid #cdbeb3;
-  background: #fffdf9;
-}
-.tiptap-content table th,
-.tiptap-content table td {
-  position: relative;
-  min-width: 80px;
-  padding: 10px 12px;
-  border: 1px solid #cdbeb3;
-  text-align: left;
-  vertical-align: top;
-  overflow-wrap: anywhere;
-  font-family: "Nunito", sans-serif;
-  font-size: 0.95rem;
-  line-height: 1.5;
-}
-.tiptap-content table th {
-  background: var(--table-header-background, #eee4da);
-  color: #7D2630;
-  font-weight: 700;
-}
-.tiptap-content table td {
-  background: var(--table-body-background, #fffdf9);
-}
-.tiptap-content table tr:nth-child(even) td {
-  background: #fffdf9;
-}
+/* Tabelas: interação no editor (aparência: src/shared/content.css) */
 /* Indicação visual da célula selecionada */
 .tiptap-content table .selectedCell::after {
   content: "";
@@ -52,12 +19,6 @@
 }
 .tiptap-content.resize-cursor {
   cursor: col-resize;
-}
-.tiptap-content table[data-header-background] {
-  --table-header-background: attr(data-header-background color);
-}
-.tiptap-content table[data-body-background] {
-  --table-body-background: attr(data-body-background color);
 }
 /* Ferramenta de preenchimento das células */
 .table-fill-menu {

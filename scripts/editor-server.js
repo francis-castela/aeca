@@ -5,23 +5,388 @@ import {
   writeFile,
   readdir,
   stat,
+  lstat,
   unlink,
-  rename
+  rename,
+  link,
+  rmdir
 } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { resolve } from "node:path";
+import { resolve, dirname, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 const HOST = "127.0.0.1";
 const PORT = 4179;
-const DIRECTORY = resolve("conteudo/paginas");
-const FILE = resolve(DIRECTORY, "rascunho.json");
-const MEDIA_DIRECTORY = resolve("public/media");
+const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const DIRECTORY = resolve(PROJECT_ROOT, "conteudo/paginas");
+const MEDIA_DIRECTORY = resolve(PROJECT_ROOT, "public/media");
 const MAX_BODY_SIZE = 12 * 1024 * 1024;
+const SYSTEM_ROOT_DIRECTORIES = new Set([
+  "conteudo",
+  "dist",
+  "node_modules",
+  "public",
+  "scripts",
+  "src"
+]);
 const IMAGE_TYPES = {
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/webp": "webp",
   "image/gif": "gif"
 };
+
+// ---------------------------------------------------------------------
+// Páginas: <raiz>/<slug>.html. Lê JSONs antigos para migração compatível.
+// Espelha isValidSlug de src/shared/page-renderer.ts.
+// ---------------------------------------------------------------------
+const SLUG_SEGMENT = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const RESERVED_ROOT_SLUGS = ["api", "assets", "editor", "index", "media", "404"];
+function isValidSlug(slug) {
+  if (typeof slug !== "string" || slug.length === 0 || slug.length > 200) {
+    return false;
+  }
+  const segments = slug.split("/");
+  if (segments.length > 4) return false;
+  if (!segments.every((s) => s.length <= 80 && SLUG_SEGMENT.test(s))) {
+    return false;
+  }
+  return (
+    !RESERVED_ROOT_SLUGS.includes(segments[0]) &&
+    !SYSTEM_ROOT_DIRECTORIES.has(segments[0])
+  );
+}
+function pagePathIn(directory, slug, extension) {
+  if (!isValidSlug(slug)) {
+    const error = new Error("Endereço (slug) inválido.");
+    error.statusCode = 400;
+    throw error;
+  }
+  const path = resolve(directory, `${slug}${extension}`);
+  if (!path.startsWith(directory + sep)) {
+    const error = new Error("Endereço (slug) inválido.");
+    error.statusCode = 400;
+    throw error;
+  }
+  return path;
+}
+const pagePath = (slug) => pagePathIn(PROJECT_ROOT, slug, ".html");
+const jsonPagePath = (slug) => pagePathIn(PROJECT_ROOT, slug, ".json");
+const legacyPagePath = (slug) => pagePathIn(DIRECTORY, slug, ".json");
+function decodeHtmlEntities(value) {
+  return value
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+function readMeta(html, name) {
+  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = new RegExp(
+    `<meta\\b(?=[^>]*\\bname=["']${escapedName}["'])[^>]*\\bcontent=["']([^"']*)["'][^>]*>`,
+    "i"
+  ).exec(html);
+  return match ? decodeHtmlEntities(match[1]) : null;
+}
+function extractPageContent(html) {
+  const markerStart = "<!--aeca-content-start-->";
+  const markerEnd = "<!--aeca-content-end-->";
+  const start = html.indexOf(markerStart);
+  const end = start < 0 ? -1 : html.indexOf(markerEnd, start + markerStart.length);
+  if (start >= 0 && end >= 0) {
+    return html.slice(start + markerStart.length, end);
+  }
+  const opening = /<div\b[^>]*class=["'][^"']*\bpage-content\b[^"']*["'][^>]*>/i.exec(html);
+  if (opening) {
+    const bodyStart = opening.index + opening[0].length;
+    const tags = /<\/?div\b[^>]*>/gi;
+    tags.lastIndex = bodyStart;
+    let depth = 1;
+    let match;
+    while ((match = tags.exec(html))) {
+      if (match[0].startsWith("</")) depth--;
+      else if (!/\/\s*>$/.test(match[0])) depth++;
+      if (depth === 0) return html.slice(bodyStart, match.index);
+    }
+  }
+  const body = /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(html);
+  return body?.[1] ?? html;
+}
+function parsePageHtml(slug, html, updatedAt) {
+  if (!/<html\b/i.test(html)) return null;
+  const titleMeta = readMeta(html, "aeca-page-title");
+  const rawTitle = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? "";
+  const title = titleMeta ?? decodeHtmlEntities(rawTitle.replace(/<[^>]*>/g, "").trim())
+    .replace(/\s*[—-]\s*Anchieta Arte Cênica$/, "");
+  return {
+    slug,
+    title,
+    content: extractPageContent(html),
+    published: readMeta(html, "aeca-page-published") !== "false",
+    updatedAt: readMeta(html, "aeca-page-updated-at") || updatedAt || null
+  };
+}
+function normalizePage(slug, data) {
+  return {
+    slug,
+    title: typeof data.title === "string" ? data.title : "",
+    content: typeof data.content === "string" ? data.content : "",
+    // Páginas antigas, sem o campo, continuam como rascunho.
+    published: data.published === true,
+    updatedAt: typeof data.updatedAt === "string" ? data.updatedAt : null
+  };
+}
+async function readPage(slug) {
+  try {
+    const [html, information] = await Promise.all([
+      readFile(pagePath(slug), "utf8"),
+      stat(pagePath(slug))
+    ]);
+    return parsePageHtml(slug, html, information.mtime.toISOString());
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      for (const oldPath of [jsonPagePath(slug), legacyPagePath(slug)]) {
+        try {
+          const legacyData = JSON.parse(await readFile(oldPath, "utf8"));
+          return normalizePage(slug, legacyData);
+        } catch (legacyError) {
+          if (legacyError.code !== "ENOENT") throw legacyError;
+        }
+      }
+      return null;
+    }
+    throw error;
+  }
+}
+async function listPages(directory, prefix = "", isProjectRoot = false) {
+  let entries;
+  try {
+    entries = await readdir(directory, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  }
+  const pages = [];
+  for (const entry of entries) {
+    if (entry.isDirectory()) {
+      if (
+        entry.name.startsWith(".") ||
+        (isProjectRoot &&
+          !prefix &&
+          SYSTEM_ROOT_DIRECTORIES.has(entry.name))
+      ) {
+        continue;
+      }
+      pages.push(
+        ...(await listPages(
+          resolve(directory, entry.name),
+          `${prefix}${entry.name}/`,
+          false
+        ))
+      );
+      continue;
+    }
+    if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+    const slug = `${prefix}${entry.name.slice(0, -5)}`;
+    if (!isValidSlug(slug)) continue;
+    const data = JSON.parse(await readFile(resolve(directory, entry.name), "utf8"));
+    if (
+      !data ||
+      typeof data !== "object" ||
+      typeof data.title !== "string" ||
+      typeof data.content !== "string"
+    ) {
+      continue;
+    }
+    pages.push(normalizePage(slug, data));
+  }
+  return pages.filter(Boolean).sort((a, b) => a.slug.localeCompare(b.slug));
+}
+async function listAllPages() {
+  const [legacyPages, projectPages, htmlPages] = await Promise.all([
+    listPages(DIRECTORY),
+    listPages(PROJECT_ROOT, "", true),
+    listHtmlPages()
+  ]);
+  const pagesBySlug = new Map(legacyPages.map((page) => [page.slug, page]));
+  for (const page of projectPages) pagesBySlug.set(page.slug, page);
+  for (const page of htmlPages) pagesBySlug.set(page.slug, page);
+  return [...pagesBySlug.values()].sort((a, b) => a.slug.localeCompare(b.slug));
+}
+async function listHtmlPages(directory = PROJECT_ROOT, prefix = "", isProjectRoot = true) {
+  let entries;
+  try {
+    entries = await readdir(directory, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  }
+  const pages = [];
+  for (const entry of entries) {
+    if (entry.isDirectory()) {
+      if (
+        entry.name.startsWith(".") ||
+        (isProjectRoot &&
+          !prefix &&
+          SYSTEM_ROOT_DIRECTORIES.has(entry.name))
+      ) {
+        continue;
+      }
+      pages.push(
+        ...(await listHtmlPages(
+          resolve(directory, entry.name),
+          `${prefix}${entry.name}/`,
+          false
+        ))
+      );
+      continue;
+    }
+    if (!entry.isFile() || !entry.name.toLowerCase().endsWith(".html")) continue;
+    const slug = `${prefix}${entry.name.slice(0, -".html".length)}`;
+    if (!isValidSlug(slug)) continue;
+    const filepath = resolve(directory, entry.name);
+    const [html, information] = await Promise.all([
+      readFile(filepath, "utf8"),
+      stat(filepath)
+    ]);
+    const page = parsePageHtml(slug, html, information.mtime.toISOString());
+    if (page) pages.push(page);
+  }
+  return pages;
+}
+async function listProjectFolders(directory = PROJECT_ROOT, prefix = "") {
+  let entries;
+  try {
+    entries = await readdir(directory, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  }
+  const folders = [];
+  for (const entry of entries) {
+    if (
+      !entry.isDirectory() ||
+      entry.name.startsWith(".") ||
+      (!prefix && SYSTEM_ROOT_DIRECTORIES.has(entry.name))
+    ) {
+      continue;
+    }
+    const folder = `${prefix}${entry.name}`;
+    folders.push(folder);
+    folders.push(
+      ...(await listProjectFolders(
+        resolve(directory, entry.name),
+        `${folder}/`
+      ))
+    );
+  }
+  return folders.sort((a, b) => a.localeCompare(b));
+}
+// Grava de forma atômica. Com `exclusive`, falha (EEXIST) se já existir,
+// para nunca sobrescrever outra página sem querer.
+function updateHtmlMeta(html, name, value) {
+  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(
+    `(<meta\\b(?=[^>]*\\bname=["']${escapedName}["'])[^>]*\\bcontent=["'])([^"']*)(["'][^>]*>)`,
+    "i"
+  );
+  const escapedValue = String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  if (pattern.test(html)) {
+    return html.replace(pattern, (_, prefix, _previous, suffix) =>
+      `${prefix}${escapedValue}${suffix}`
+    );
+  }
+  return html.replace(/<head\b[^>]*>/i, (head) =>
+    `${head}\n    <meta name="${name}" content="${escapedValue}" />`
+  );
+}
+async function writePage(slug, data, { exclusive = false } = {}) {
+  const path = pagePath(slug);
+  await mkdir(dirname(path), { recursive: true });
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  if (typeof data.documentHtml !== "string" || !/<html\b/i.test(data.documentHtml)) {
+    const error = new Error("O documento HTML da página é inválido.");
+    error.statusCode = 400;
+    throw error;
+  }
+  const updatedAt = new Date().toISOString();
+  const html = updateHtmlMeta(
+    updateHtmlMeta(
+      updateHtmlMeta(data.documentHtml, "aeca-page-title", data.title),
+      "aeca-page-published",
+      data.published === true
+    ),
+    "aeca-page-updated-at",
+    updatedAt
+  );
+  await writeFile(temporary, html, "utf8");
+  try {
+    if (exclusive) {
+      await link(temporary, path); // falha se o destino existir
+    } else {
+      await rename(temporary, path);
+    }
+  } finally {
+    await unlink(temporary).catch(() => {});
+  }
+  return updatedAt;
+}
+async function updateStoredPageContent(slug, updateContent) {
+  for (const path of [pagePath(slug), jsonPagePath(slug), legacyPagePath(slug)]) {
+    let source;
+    try {
+      source = await readFile(path, "utf8");
+    } catch (error) {
+      if (error.code === "ENOENT") continue;
+      throw error;
+    }
+    const updatedAt = new Date().toISOString();
+    let updated;
+    if (path.endsWith(".html")) {
+      updated = updateHtmlMeta(
+        source.replace(/(\/media\/[^\s"'<>]+)/g, updateContent),
+        "aeca-page-updated-at",
+        updatedAt
+      );
+    } else {
+      const page = JSON.parse(source);
+      page.content = page.content.replace(/(\/media\/[^\s"'<>]+)/g, updateContent);
+      page.updatedAt = updatedAt;
+      updated = `${JSON.stringify(page, null, 2)}\n`;
+    }
+    const temporary = `${path}.${randomUUID()}.tmp`;
+    await writeFile(temporary, updated, "utf8");
+    await rename(temporary, path);
+    return true;
+  }
+  return false;
+}
+async function removeEmptyDirectories(directory, baseDirectory) {
+  while (
+    directory !== baseDirectory &&
+    directory.startsWith(baseDirectory + sep)
+  ) {
+    try {
+      await rmdir(directory);
+    } catch {
+      return;
+    }
+    directory = dirname(directory);
+  }
+}
+function isLocalHost(value) {
+  if (typeof value !== "string") return false;
+  try {
+    const hostname = new URL(value.includes("://") ? value : `http://${value}`).hostname;
+    return hostname === "127.0.0.1" || hostname === "localhost";
+  } catch {
+    return false;
+  }
+}
 function sendJson(res, status, data) {
   res.writeHead(status);
   res.end(JSON.stringify(data));
@@ -43,6 +408,14 @@ async function readRequestBody(req, limit = MAX_BODY_SIZE) {
 const server = createServer(async (req, res) => {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
+  // Protege contra páginas externas (CSRF / DNS rebinding) falando com o editor.
+  if (
+    !isLocalHost(req.headers.host) ||
+    (req.headers.origin && !isLocalHost(req.headers.origin))
+  ) {
+    sendJson(res, 403, { error: "Acesso permitido somente a partir do computador local." });
+    return;
+  }
   try {
     if (req.url === "/api/media" && req.method === "GET") {
       await mkdir(MEDIA_DIRECTORY, { recursive: true });
@@ -160,25 +533,23 @@ const server = createServer(async (req, res) => {
         sendJson(res, 400, { error: "Nome de arquivo inválido." });
         return;
       }
-      let draftContent = "";
-      try {
-        const savedDraft = await readFile(FILE, "utf8");
-        const draft = JSON.parse(savedDraft);
-        draftContent = typeof draft.content === "string"
-          ? draft.content
-          : "";
-      } catch (error) {
-        if (error.code !== "ENOENT") {
-          sendJson(res, 500, {
-            error: "Não foi possível verificar o rascunho salvo."
-          });
-          return;
-        }
-      }
       const imageUrl = `/media/${filename}`;
-      if (draftContent.includes(imageUrl)) {
+      let usedBy;
+      try {
+        usedBy = (await listAllPages()).filter((page) =>
+          page.content.includes(imageUrl)
+        );
+      } catch {
+        sendJson(res, 500, {
+          error: "Não foi possível verificar as páginas salvas."
+        });
+        return;
+      }
+      if (usedBy.length > 0) {
         sendJson(res, 409, {
-          error: "Esta imagem está sendo usada no rascunho salvo."
+          error: `Esta imagem está sendo usada em: ${usedBy
+            .map((page) => page.title || page.slug)
+            .join(", ")}.`
         });
         return;
       }
@@ -265,34 +636,41 @@ const server = createServer(async (req, res) => {
       } catch (error) {
         if (error.code !== "ENOENT") throw error;
       }
-      let savedDraft = null;
-      try {
-        const content = await readFile(FILE, "utf8");
-        savedDraft = JSON.parse(content);
-      } catch (error) {
-        if (error.code !== "ENOENT") {
-          sendJson(res, 500, {
-            error: "Não foi possível ler o rascunho salvo."
-          });
-          return;
-        }
-      }
       const oldUrl = `/media/${oldFilename}`;
       const newUrl = `/media/${newFilename}`;
-      if (savedDraft && typeof savedDraft.content === "string") {
-        savedDraft.content = savedDraft.content.split(oldUrl).join(newUrl);
+      let affected;
+      try {
+        affected = (await listAllPages()).filter((page) =>
+          page.content.includes(oldUrl)
+        );
+      } catch {
+        sendJson(res, 500, {
+          error: "Não foi possível ler as páginas salvas."
+        });
+        return;
       }
+      const updatedSlugs = [];
       try {
         await rename(oldPath, newPath);
-        if (savedDraft) {
-          savedDraft.updatedAt = new Date().toISOString();
-          await writeFile(
-            FILE,
-            JSON.stringify(savedDraft, null, 2) + "\n",
-            "utf8"
-          );
+        for (const page of affected) {
+          if (
+            await updateStoredPageContent(
+              page.slug,
+              (url) => (url === oldUrl ? newUrl : url)
+            )
+          ) {
+            updatedSlugs.push(page.slug);
+          }
         }
       } catch (error) {
+        // Desfaz o que foi feito, para não deixar páginas apontando para
+        // um arquivo inexistente.
+        for (const slug of updatedSlugs) {
+          await updateStoredPageContent(
+            slug,
+            (url) => (url === newUrl ? oldUrl : url)
+          ).catch(() => {});
+        }
         try {
           await rename(newPath, oldPath);
         } catch {
@@ -307,62 +685,255 @@ const server = createServer(async (req, res) => {
       });
       return;
     }
-    if (req.url !== "/api/draft") {
+    const pathname = new URL(req.url, "http://localhost").pathname;
+    // Compatibilidade: /api/draft é a página "rascunho".
+    const legacyDraft = pathname === "/api/draft";
+    const pageFolders = pathname === "/api/page-folders";
+    const pagesMatch = /^\/api\/pages(?:\/(.+))?$/.exec(pathname);
+    if (!legacyDraft && !pageFolders && !pagesMatch) {
       sendJson(res, 404, { error: "Rota não encontrada." });
       return;
     }
-    if (req.method === "GET") {
+    let slug = null;
+    if (legacyDraft) {
+      slug = "rascunho";
+    } else if (pagesMatch && pagesMatch[1] !== undefined) {
       try {
-        const content = await readFile(FILE, "utf8");
-        sendJson(res, 200, JSON.parse(content));
-      } catch (error) {
-        if (error.code !== "ENOENT") throw error;
-        sendJson(res, 200, { title: "", content: "" });
-      }
-      return;
-    }
-    if (req.method === "POST") {
-      let draft;
-      try {
-        draft = JSON.parse(await readRequestBody(req));
-      } catch (error) {
-        if (error.statusCode === 413) {
-          sendJson(res, 413, { error: error.message });
-          return;
-        }
-        sendJson(res, 400, { error: "JSON inválido." });
+        slug = pagesMatch[1].split("/").map(decodeURIComponent).join("/");
+      } catch {
+        sendJson(res, 400, { error: "Endereço (slug) inválido." });
         return;
       }
+      if (!isValidSlug(slug)) {
+        sendJson(res, 400, { error: "Endereço (slug) inválido." });
+        return;
+      }
+    }
+    const readJsonBody = async () => {
+      try {
+        const body = JSON.parse(await readRequestBody(req));
+        if (body && typeof body === "object" && !Array.isArray(body)) return body;
+      } catch (error) {
+        if (error.statusCode === 413) throw error;
+      }
+      const error = new Error("JSON inválido.");
+      error.statusCode = 400;
+      throw error;
+    };
+    if (pageFolders && req.method === "GET") {
+      sendJson(res, 200, { folders: await listProjectFolders() });
+      return;
+    }
+    if (pageFolders && req.method === "POST") {
+      const data = await readJsonBody();
       if (
-        !draft ||
-        typeof draft.title !== "string" ||
-        typeof draft.content !== "string"
+        typeof data.folder !== "string" ||
+        data.folder.length === 0 ||
+        data.folder.split("/").some(
+          (segment) =>
+            !segment ||
+            segment.startsWith(".") ||
+            !/^[a-zA-Z0-9][a-zA-Z0-9 _-]{0,79}$/.test(segment)
+        ) ||
+        SYSTEM_ROOT_DIRECTORIES.has(data.folder.split("/")[0])
       ) {
+        sendJson(res, 400, { error: "Nome de pasta inválido." });
+        return;
+      }
+      const path = resolve(PROJECT_ROOT, data.folder);
+      if (!path.startsWith(PROJECT_ROOT + sep)) {
+        sendJson(res, 400, { error: "Nome de pasta inválido." });
+        return;
+      }
+      let currentPath = PROJECT_ROOT;
+      for (const segment of data.folder.split("/")) {
+        currentPath = resolve(currentPath, segment);
+        try {
+          const information = await lstat(currentPath);
+          if (information.isSymbolicLink() || !information.isDirectory()) {
+            sendJson(res, 409, { error: "Já existe um arquivo com esse nome." });
+            return;
+          }
+        } catch (error) {
+          if (error.code !== "ENOENT") throw error;
+          await mkdir(currentPath);
+        }
+      }
+      sendJson(res, 201, { success: true, folder: data.folder });
+      return;
+    }
+    if (pageFolders) {
+      res.setHeader("Allow", "GET, POST");
+      sendJson(res, 405, { error: "Método não permitido." });
+      return;
+    }
+    // GET /api/pages — lista
+    if (slug === null && req.method === "GET") {
+      const pages = (await listAllPages()).map(
+        ({ slug, title, published, updatedAt }) => ({
+          slug, title, published, updatedAt
+        })
+      );
+      sendJson(res, 200, { pages });
+      return;
+    }
+    // POST /api/pages — cria (nunca sobrescreve)
+    if (slug === null && req.method === "POST") {
+      const data = await readJsonBody();
+      if (!isValidSlug(data.slug)) {
         sendJson(res, 400, {
-          error: "Formato de rascunho inválido."
+          error: "Endereço inválido. Use letras minúsculas, números e hífens (ex.: institucional)."
         });
         return;
       }
-      await mkdir(DIRECTORY, { recursive: true });
-      await writeFile(
-        FILE,
-        JSON.stringify(
-          {
-            title: draft.title,
-            content: draft.content,
-            updatedAt: new Date().toISOString()
-          },
-          null,
-          2
-        ) + "\n",
-        "utf8"
-      );
+      if (typeof data.title !== "string") {
+        sendJson(res, 400, { error: "Título inválido." });
+        return;
+      }
+      if (await readPage(data.slug)) {
+        sendJson(res, 409, { error: "Já existe uma página com esse endereço." });
+        return;
+      }
+      const page = {
+        title: data.title,
+        content: typeof data.content === "string" ? data.content : "",
+        published: data.published === true,
+        documentHtml: data.documentHtml
+      };
+      try {
+        page.updatedAt = await writePage(data.slug, page, { exclusive: true });
+      } catch (error) {
+        if (error.code === "EEXIST") {
+          sendJson(res, 409, { error: "Já existe uma página com esse endereço." });
+          return;
+        }
+        throw error;
+      }
+      sendJson(res, 201, { success: true, page: { slug: data.slug, ...page } });
+      return;
+    }
+    if (slug === null) {
+      res.setHeader("Allow", "GET, POST");
+      sendJson(res, 405, { error: "Método não permitido." });
+      return;
+    }
+    // GET /api/pages/<slug>
+    if (req.method === "GET") {
+      const page = await readPage(slug);
+      if (!page) {
+        // /api/draft sempre respondeu com um rascunho vazio.
+        if (legacyDraft) {
+          sendJson(res, 200, { title: "", content: "" });
+          return;
+        }
+        sendJson(res, 404, { error: "Página não encontrada." });
+        return;
+      }
+      sendJson(res, 200, page);
+      return;
+    }
+    // PUT /api/pages/<slug> (e POST /api/draft) — salva; renomeia com newSlug
+    if (req.method === "PUT" || (legacyDraft && req.method === "POST")) {
+      const data = await readJsonBody();
+      if (
+        typeof data.title !== "string" ||
+        typeof data.content !== "string" ||
+        typeof data.documentHtml !== "string"
+      ) {
+        sendJson(res, 400, { error: "Formato de página inválido." });
+        return;
+      }
+      const current = await readPage(slug);
+      if (!current && !legacyDraft) {
+        sendJson(res, 404, { error: "Página não encontrada." });
+        return;
+      }
+      // Proteção contra edição obsoleta (outra aba ou edição manual do arquivo).
+      if (
+        current &&
+        typeof data.expectedUpdatedAt === "string" &&
+        current.updatedAt !== data.expectedUpdatedAt
+      ) {
+        sendJson(res, 409, {
+          error: "A página foi alterada em outro lugar. Recarregue antes de salvar.",
+          conflict: true
+        });
+        return;
+      }
+      const page = {
+        title: data.title,
+        content: data.content,
+        published:
+          typeof data.published === "boolean"
+            ? data.published
+            : current?.published === true,
+        documentHtml: data.documentHtml
+      };
+      const newSlug = data.newSlug === undefined ? slug : data.newSlug;
+      if (newSlug !== slug) {
+        if (!isValidSlug(newSlug)) {
+          sendJson(res, 400, {
+            error: "Endereço inválido. Use letras minúsculas, números e hífens (ex.: institucional)."
+          });
+          return;
+        }
+        try {
+          page.updatedAt = await writePage(newSlug, page, { exclusive: true });
+        } catch (error) {
+          if (error.code === "EEXIST") {
+            sendJson(res, 409, { error: "Já existe uma página com esse endereço." });
+            return;
+          }
+          throw error;
+        }
+        await unlink(pagePath(slug)).catch(() => {});
+        await unlink(jsonPagePath(slug)).catch(() => {});
+        await unlink(legacyPagePath(slug)).catch(() => {});
+        await removeEmptyDirectories(dirname(jsonPagePath(slug)), PROJECT_ROOT);
+        await removeEmptyDirectories(dirname(legacyPagePath(slug)), DIRECTORY);
+      } else {
+        page.updatedAt = await writePage(slug, page);
+        await unlink(jsonPagePath(slug)).catch(() => {});
+        await unlink(legacyPagePath(slug)).catch(() => {});
+        await removeEmptyDirectories(dirname(jsonPagePath(slug)), PROJECT_ROOT);
+        await removeEmptyDirectories(dirname(legacyPagePath(slug)), DIRECTORY);
+      }
+      sendJson(res, 200, { success: true, page: { slug: newSlug, ...page } });
+      return;
+    }
+    // DELETE /api/pages/<slug>
+    if (req.method === "DELETE" && !legacyDraft) {
+      const candidates = [pagePath(slug), jsonPagePath(slug), legacyPagePath(slug)];
+      let deleted = false;
+      let firstError;
+      for (const candidate of candidates) {
+        try {
+          await unlink(candidate);
+          deleted = true;
+        } catch (error) {
+          if (error.code !== "ENOENT") {
+            firstError ??= error;
+            break;
+          }
+        }
+      }
+      if (firstError) throw firstError;
+      if (!deleted) {
+        sendJson(res, 404, { error: "Página não encontrada." });
+        return;
+      }
+      await removeEmptyDirectories(dirname(jsonPagePath(slug)), PROJECT_ROOT);
+      await removeEmptyDirectories(dirname(legacyPagePath(slug)), DIRECTORY);
       sendJson(res, 200, { success: true });
       return;
     }
-    res.setHeader("Allow", "GET, POST");
+    res.setHeader("Allow", "GET, PUT, DELETE");
     sendJson(res, 405, { error: "Método não permitido." });
   } catch (error) {
+    if (error.statusCode === 400 || error.statusCode === 413) {
+      sendJson(res, error.statusCode, { error: error.message });
+      return;
+    }
     console.error("Erro no servidor do editor:", error);
     if (!res.headersSent) {
       sendJson(res, 500, {

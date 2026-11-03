@@ -1,5 +1,7 @@
+@import "../shared/content.css";
 @import "./styles/base.css";
 @import "./styles/interface.css";
+@import "./styles/pages.css";
 @import "./styles/document.css";
 @import "./styles/responsive.css";
 @import "./styles/typography.css";

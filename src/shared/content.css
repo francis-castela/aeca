@@ -1,0 +1,263 @@
+@import url("https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Nunito:wght@400;500;600;700;800&display=swap");
+/*
+ * Aparência do conteúdo das páginas (Tiptap).
+ * Fonte única: carregada pelo editor (.tiptap-content), pela prévia e
+ * pelo site publicado (.page-content). Regras exclusivas da edição
+ * (seleção, hover, alças) ficam em src/editor/styles.
+ */
+:is(.tiptap-content, .page-content) h1,
+:is(.tiptap-content, .page-content) h2,
+:is(.tiptap-content, .page-content) h3 {
+  font-family: "Bebas Neue", sans-serif;
+  font-weight: 400;
+  text-align: left;
+  padding-bottom: 0.05em;
+  margin-bottom: 0.8em;
+  border-bottom: 1px solid #cbbdb5;
+}
+:is(.tiptap-content, .page-content) h1 { font-size: 36px; }
+:is(.tiptap-content, .page-content) h2 { font-size: 29px; }
+:is(.tiptap-content, .page-content) h3 { font-size: 23px; }
+:is(.tiptap-content, .page-content) p {
+  font-family: "Nunito", sans-serif;
+  text-align: justify;
+}
+:is(.tiptap-content, .page-content) a {
+  color: #7D2630;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+:is(.tiptap-content, .page-content) blockquote {
+  margin: 1em 0;
+  padding: 8px 16px;
+  border-left: 4px solid #7D2630;
+  background: #f5eee9;
+  color: #5c504a;
+  font-style: italic;
+}
+:is(.tiptap-content, .page-content) blockquote p {
+  margin: 0;
+}
+/* Card — bloco de conteúdo destacado */
+:is(.tiptap-content, .page-content) .editor-callout {
+  margin: 1.5em 0;
+  padding: 16px 20px;
+  background: #f3e9e3;
+  border-left: 4px solid #7D2630;
+  border-radius: 4px;
+  color: #000000;
+}
+:is(.tiptap-content, .page-content) .editor-callout > :first-child { margin-top: 0; }
+:is(.tiptap-content, .page-content) .editor-callout > :last-child { margin-bottom: 0; }
+/* Cartões de apoiadores */
+:is(.tiptap-content, .page-content) .editor-card {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 16px 0;
+  padding: 20px;
+  background: #fffdf9;
+  border: 1px solid #d9cbc3;
+  border-radius: 6px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+:is(.tiptap-content, .page-content) .editor-card h1,
+:is(.tiptap-content, .page-content) .editor-card h2,
+:is(.tiptap-content, .page-content) .editor-card h3 {
+  border: 0;
+  margin: 0 0 8px;
+  padding: 0;
+}
+:is(.tiptap-content, .page-content) .editor-card p {
+  margin: 0;
+  text-align: center;
+}
+:is(.tiptap-content, .page-content) .editor-card .card-category {
+  margin: 0 0 4px;
+  font-family: "Nunito", sans-serif;
+  font-size: 0.75rem;
+  font-weight: 400;
+  text-transform: uppercase;
+  text-align: center;
+}
+:is(.tiptap-content, .page-content) .editor-card .card-institution {
+  margin: 0;
+  font-family: "Nunito", sans-serif;
+  font-size: 1.25rem;
+  font-weight: 700;
+  text-align: center;
+}
+/* Grade de cartões */
+:is(.tiptap-content, .page-content) .editor-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 16px;
+  width: 100%;
+  margin: 24px 0;
+  box-sizing: border-box;
+}
+:is(.tiptap-content, .page-content) .editor-card-grid > .editor-card {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  box-sizing: border-box;
+}
+/* Imagens */
+:is(.tiptap-content, .page-content) img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  box-sizing: border-box;
+}
+/* Galeria de fotos (carrossel) */
+:is(.tiptap-content, .page-content) .editor-photo-gallery {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 12px;
+  width: 100%;
+  max-width: 100%;
+  min-height: 120px;
+  margin: 24px 0;
+  padding: 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  border: 1px solid #d9cec5;
+  border-radius: 4px;
+  background: #fffdf9;
+  box-sizing: border-box;
+}
+.page-content .editor-photo-gallery:empty {
+  display: none;
+}
+:is(.tiptap-content, .page-content) .editor-photo-gallery > img,
+:is(.tiptap-content, .page-content) .editor-photo-gallery > p {
+  flex: 0 0 80%;
+  min-width: 0;
+  margin: 0;
+  scroll-snap-align: start;
+  box-sizing: border-box;
+}
+:is(.tiptap-content, .page-content) .editor-photo-gallery img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: 240px;
+  object-fit: contain;
+  background: #f5f0eb;
+}
+/* Infobox */
+:is(.tiptap-content, .page-content) .editor-infobox {
+  display: flow-root;
+  float: right;
+  width: 32%;
+  max-width: 280px;
+  min-width: 180px;
+  margin: 4px 0 20px 24px;
+  padding: 16px;
+  background: #f5eee7;
+  color: #302823;
+  border: 1px solid #dfcfc4;
+  border-top: 4px solid #7D2630;
+  border-radius: 3px;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  position: relative;
+}
+:is(.tiptap-content, .page-content) .editor-infobox[data-alignment="left"] {
+  float: left;
+  margin: 4px 24px 20px 0;
+}
+:is(.tiptap-content, .page-content) .editor-infobox[data-alignment="right"] {
+  float: right;
+  margin: 4px 0 20px 24px;
+}
+:is(.tiptap-content, .page-content) .editor-infobox h3 {
+  margin: 0 0 12px;
+  font-family: "Bebas Neue", sans-serif;
+  font-size: 1.35rem;
+  font-weight: 400;
+  line-height: 1.2;
+}
+:is(.tiptap-content, .page-content) .editor-infobox p {
+  margin: 0 0 10px;
+  font-family: "Nunito", sans-serif;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+:is(.tiptap-content, .page-content) .editor-infobox p:last-child {
+  margin-bottom: 0;
+}
+:is(.tiptap-content, .page-content) .editor-infobox img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+  margin: 8px 0;
+  border-radius: 2px;
+}
+/* Tabelas */
+:is(.tiptap-content, .page-content) table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin: 20px 0;
+  overflow: hidden;
+  border: 1px solid #cdbeb3;
+  background: #fffdf9;
+}
+:is(.tiptap-content, .page-content) table th,
+:is(.tiptap-content, .page-content) table td {
+  position: relative;
+  min-width: 80px;
+  padding: 10px 12px;
+  border: 1px solid #cdbeb3;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  font-family: "Nunito", sans-serif;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+:is(.tiptap-content, .page-content) table th {
+  background: var(--table-header-background, #eee4da);
+  color: #7D2630;
+  font-weight: 700;
+}
+:is(.tiptap-content, .page-content) table td {
+  background: var(--table-body-background, #fffdf9);
+}
+:is(.tiptap-content, .page-content) table tr:nth-child(even) td {
+  background: #fffdf9;
+}
+:is(.tiptap-content, .page-content) table[data-header-background] {
+  --table-header-background: attr(data-header-background color);
+}
+:is(.tiptap-content, .page-content) table[data-body-background] {
+  --table-body-background: attr(data-body-background color);
+}
+/* Telas menores */
+@media (max-width: 640px) {
+  :is(.tiptap-content, .page-content) .editor-infobox {
+    float: none;
+    width: 100%;
+    max-width: none;
+    margin: 16px 0;
+  }
+}
+@media (max-width: 600px) {
+  :is(.tiptap-content, .page-content) .editor-card-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  :is(.tiptap-content, .page-content) .editor-card { margin: 12px 0; }
+  :is(.tiptap-content, .page-content) .editor-photo-gallery > img,
+  :is(.tiptap-content, .page-content) .editor-photo-gallery > p {
+    flex-basis: 90%;
+  }
+  :is(.tiptap-content, .page-content) .editor-photo-gallery img {
+    height: 180px;
+  }
+}
