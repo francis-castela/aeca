@@ -16,17 +16,18 @@ import { resolve, dirname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 const HOST = "127.0.0.1";
 const PORT = 4179;
-const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const DIRECTORY = resolve(PROJECT_ROOT, "conteudo/paginas");
+const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const MEDIA_DIRECTORY = resolve(PROJECT_ROOT, "public/media");
+const OG_DIRECTORY = resolve(PROJECT_ROOT, "public/og");
+const OG_MAX_BYTES = 300 * 1024;
 const MAX_BODY_SIZE = 12 * 1024 * 1024;
 const SYSTEM_ROOT_DIRECTORIES = new Set([
-  "conteudo",
   "dist",
   "node_modules",
   "public",
   "scripts",
-  "src"
+  "src",
+  ".editor"
 ]);
 const IMAGE_TYPES = {
   "image/jpeg": "jpg",
@@ -40,7 +41,7 @@ const IMAGE_TYPES = {
 // Espelha isValidSlug de src/shared/page-renderer.ts.
 // ---------------------------------------------------------------------
 const SLUG_SEGMENT = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const RESERVED_ROOT_SLUGS = ["api", "assets", "editor", "index", "media", "404"];
+const RESERVED_ROOT_SLUGS = ["api", "assets", "editor", "media", "404"];
 function isValidSlug(slug) {
   if (typeof slug !== "string" || slug.length === 0 || slug.length > 200) {
     return false;
@@ -71,7 +72,6 @@ function pagePathIn(directory, slug, extension) {
 }
 const pagePath = (slug) => pagePathIn(PROJECT_ROOT, slug, ".html");
 const jsonPagePath = (slug) => pagePathIn(PROJECT_ROOT, slug, ".json");
-const legacyPagePath = (slug) => pagePathIn(DIRECTORY, slug, ".json");
 function decodeHtmlEntities(value) {
   return value
     .replace(/&quot;/g, '"')
@@ -123,7 +123,8 @@ function parsePageHtml(slug, html, updatedAt) {
     title,
     content: extractPageContent(html),
     published: readMeta(html, "aeca-page-published") !== "false",
-    updatedAt: readMeta(html, "aeca-page-updated-at") || updatedAt || null
+    updatedAt: readMeta(html, "aeca-page-updated-at") || updatedAt || null,
+    ogImage: readMeta(html, "aeca-page-og-image") || null
   };
 }
 function normalizePage(slug, data) {
@@ -145,13 +146,11 @@ async function readPage(slug) {
     return parsePageHtml(slug, html, information.mtime.toISOString());
   } catch (error) {
     if (error.code === "ENOENT") {
-      for (const oldPath of [jsonPagePath(slug), legacyPagePath(slug)]) {
-        try {
-          const legacyData = JSON.parse(await readFile(oldPath, "utf8"));
-          return normalizePage(slug, legacyData);
-        } catch (legacyError) {
-          if (legacyError.code !== "ENOENT") throw legacyError;
-        }
+      try {
+        const legacyData = JSON.parse(await readFile(jsonPagePath(slug), "utf8"));
+        return normalizePage(slug, legacyData);
+      } catch (legacyError) {
+        if (legacyError.code !== "ENOENT") throw legacyError;
       }
       return null;
     }
@@ -203,12 +202,11 @@ async function listPages(directory, prefix = "", isProjectRoot = false) {
   return pages.filter(Boolean).sort((a, b) => a.slug.localeCompare(b.slug));
 }
 async function listAllPages() {
-  const [legacyPages, projectPages, htmlPages] = await Promise.all([
-    listPages(DIRECTORY),
+  const [projectPages, htmlPages] = await Promise.all([
     listPages(PROJECT_ROOT, "", true),
     listHtmlPages()
   ]);
-  const pagesBySlug = new Map(legacyPages.map((page) => [page.slug, page]));
+  const pagesBySlug = new Map();
   for (const page of projectPages) pagesBySlug.set(page.slug, page);
   for (const page of htmlPages) pagesBySlug.set(page.slug, page);
   return [...pagesBySlug.values()].sort((a, b) => a.slug.localeCompare(b.slug));
@@ -336,7 +334,7 @@ async function writePage(slug, data, { exclusive = false } = {}) {
   return updatedAt;
 }
 async function updateStoredPageContent(slug, updateContent) {
-  for (const path of [pagePath(slug), jsonPagePath(slug), legacyPagePath(slug)]) {
+  for (const path of [pagePath(slug), jsonPagePath(slug)]) {
     let source;
     try {
       source = await readFile(path, "utf8");
@@ -514,6 +512,37 @@ const server = createServer(async (req, res) => {
         success: true,
         url: `/media/${filename}`
       });
+      return;
+    }
+    if (req.url === "/api/og-images" && req.method === "POST") {
+      let data;
+      try {
+        data = JSON.parse(await readRequestBody(req));
+      } catch (error) {
+        sendJson(res, error.statusCode === 413 ? 413 : 400, {
+          error: error.statusCode === 413 ? error.message : "Dados da imagem inválidos."
+        });
+        return;
+      }
+      if (!data || !isValidSlug(data.slug) || typeof data.data !== "string") {
+        sendJson(res, 400, { error: "Dados da imagem de compartilhamento inválidos." });
+        return;
+      }
+      const buffer = Buffer.from(data.data.replace(/\s/g, ""), "base64");
+      const isJpeg =
+        buffer.length > 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+      if (!isJpeg) {
+        sendJson(res, 415, { error: "A imagem de compartilhamento precisa ser um JPG." });
+        return;
+      }
+      if (buffer.length > OG_MAX_BYTES) {
+        sendJson(res, 413, { error: "A imagem de compartilhamento deve ter no máximo 300 KB." });
+        return;
+      }
+      await mkdir(OG_DIRECTORY, { recursive: true });
+      const filename = `${data.slug.replace(/\//g, "-")}-og.jpg`;
+      await writeFile(resolve(OG_DIRECTORY, filename), buffer);
+      sendJson(res, 201, { success: true, url: `/og/${filename}` });
       return;
     }
     const mediaDeleteMatch = req.url.match(
@@ -888,22 +917,18 @@ const server = createServer(async (req, res) => {
         }
         await unlink(pagePath(slug)).catch(() => {});
         await unlink(jsonPagePath(slug)).catch(() => {});
-        await unlink(legacyPagePath(slug)).catch(() => {});
         await removeEmptyDirectories(dirname(jsonPagePath(slug)), PROJECT_ROOT);
-        await removeEmptyDirectories(dirname(legacyPagePath(slug)), DIRECTORY);
       } else {
         page.updatedAt = await writePage(slug, page);
         await unlink(jsonPagePath(slug)).catch(() => {});
-        await unlink(legacyPagePath(slug)).catch(() => {});
         await removeEmptyDirectories(dirname(jsonPagePath(slug)), PROJECT_ROOT);
-        await removeEmptyDirectories(dirname(legacyPagePath(slug)), DIRECTORY);
       }
       sendJson(res, 200, { success: true, page: { slug: newSlug, ...page } });
       return;
     }
     // DELETE /api/pages/<slug>
     if (req.method === "DELETE" && !legacyDraft) {
-      const candidates = [pagePath(slug), jsonPagePath(slug), legacyPagePath(slug)];
+      const candidates = [pagePath(slug), jsonPagePath(slug)];
       let deleted = false;
       let firstError;
       for (const candidate of candidates) {
@@ -923,7 +948,6 @@ const server = createServer(async (req, res) => {
         return;
       }
       await removeEmptyDirectories(dirname(jsonPagePath(slug)), PROJECT_ROOT);
-      await removeEmptyDirectories(dirname(legacyPagePath(slug)), DIRECTORY);
       sendJson(res, 200, { success: true });
       return;
     }
@@ -942,7 +966,22 @@ const server = createServer(async (req, res) => {
     }
   }
 });
-server.listen(PORT, HOST, () => {
-  console.log(`Servidor do editor ativo em http://${HOST}:${PORT}`);
-  console.log("Este servidor aceita conexões somente do computador local.");
-});
+export function startEditorServer() {
+  return new Promise((resolvePromise, reject) => {
+    server.once("error", reject);
+    server.listen(PORT, HOST, () => {
+      server.off("error", reject);
+      resolvePromise(server);
+    });
+  });
+}
+// Execução direta: `node .editor/server/editor-server.js` (só a API).
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  startEditorServer().then(
+    () => console.log(`Servidor do editor ativo em http://${HOST}:${PORT}`),
+    (error) => {
+      console.error(`Não foi possível iniciar a API do editor: ${error.message}`);
+      process.exit(1);
+    }
+  );
+}

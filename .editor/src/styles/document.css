@@ -16,7 +16,6 @@
   overflow-wrap: anywhere;
   background: var(--color-document);
   border: 1px solid #ece3dc;
-  border-radius: 2px;
   box-shadow: 0 2px 10px rgb(52 35 25 / 4%);
   transform-origin: top center;
 }
@@ -26,6 +25,36 @@
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 1.4px;
+}
+.document-title-field {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  color: #000000;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  font-family: "Bebas Neue", sans-serif;
+  font-size: clamp(32px, 4vw, 46px);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.3px;
+  outline: none;
+}
+.document-title-field::placeholder {
+  color: #b5a79e;
+}
+.document-title-field:focus {
+  border-bottom-color: var(--color-primary);
+}
+/* Texto de exemplo no documento vazio */
+.tiptap-content p.is-editor-empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: #b5a79e;
+  pointer-events: none;
 }
 .document-content {
   min-height: 30px;
@@ -43,18 +72,13 @@
   letter-spacing: 0.3px;
 }
 .document-content h2,
-.document-content h3 {
+.document-content h3,
+.document-content h4 {
   margin: 32px 0 12px;
   color: var(--color-secondary);
   font-family: "Bebas Neue", sans-serif;
   font-weight: 400;
   line-height: 1.2;
-}
-.document-content h2 {
-  font-size: 29px;
-}
-.document-content h3 {
-  font-size: 23px;
 }
 .document-content p {
   margin: 0 0 18px;
@@ -87,7 +111,6 @@
   color: #24201e;
   background: #ffffff;
   border: 1px solid var(--color-border);
-  border-radius: 4px;
   font-size: 14px;
   line-height: 1.8;
   resize: vertical;
@@ -107,3 +130,12 @@
   font-size: 11px;
   line-height: 1.6;
 }
+
+/* Editor: sem contorno preto do navegador e com blocos flutuantes contidos */
+.tiptap-content,
+.tiptap-content:focus,
+.tiptap-content:focus-visible {
+  display: flow-root;
+  outline: none;
+}
+

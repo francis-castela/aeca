@@ -24,7 +24,6 @@
   place-items: center;
   color: #ffffff;
   background: var(--color-primary);
-  border-radius: 5px;
   font-family: "Bebas Neue", sans-serif;
   font-size: 29px;
   line-height: 1;
@@ -56,7 +55,6 @@
   color: #292421;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 5px;
   font-size: 14px;
   font-weight: 700;
   transition: border-color 180ms ease, background 180ms ease;
@@ -71,7 +69,6 @@
   padding: 5px 9px;
   color: var(--color-green);
   background: #f0f5ef;
-  border-radius: 5px;
   font-size: 11px;
   white-space: nowrap;
 }
@@ -94,7 +91,7 @@
   color: #38312d;
   background: transparent;
   border: 0;
-  border-radius: 4px;
+  
   font-size: 13px;
   transition: background 180ms ease, color 180ms ease;
 }
@@ -137,7 +134,7 @@
   color: #453b36;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 4px;
+  
   font-size: 15px;
   transition: background 180ms ease, border-color 180ms ease;
 }
@@ -175,7 +172,7 @@
   color: #453b36;
   background: #ffffff;
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  
   font-size: 12px;
 }
 .align-icon svg {
@@ -202,7 +199,7 @@
   padding: 24px;
   background: #fffdf9;
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  
   box-shadow: 0 8px 30px rgb(0 0 0 / 15%);
 }
 .link-dialog label {
@@ -213,7 +210,7 @@
   width: 100%;
   padding: 10px;
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  
   font: inherit;
 }
 .link-dialog-actions {
@@ -224,7 +221,7 @@
 .link-dialog-actions button {
   padding: 8px 12px;
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  
   cursor: pointer;
   font: inherit;
 }
@@ -250,7 +247,7 @@
 }
 .insert-menu-button {
   padding: 8px 12px;
-  border-radius: 4px;
+  
 }
 .insert-menu-button:hover,
 .insert-menu-item:hover {
@@ -264,7 +261,7 @@
   padding: 5px;
   background: #fffdf9;
   border: 1px solid var(--color-border);
-  border-radius: 5px;
+  
   box-shadow: 0 5px 16px rgb(0 0 0 / 12%);
 }
 .insert-menu-dropdown {
@@ -282,7 +279,7 @@
   gap: 20px;
   padding: 9px 10px;
   text-align: left;
-  border-radius: 3px;
+  
   white-space: nowrap;
 }
 .insert-submenu {
@@ -335,7 +332,7 @@
 #insert-menu .insert-submenu {
   background: #fffdf9;
   border: 1px solid var(--color-border);
-  border-radius: 5px;
+  
   box-shadow: 0 5px 16px rgb(0 0 0 / 12%);
 }
 #insert-menu .insert-submenu {
@@ -356,7 +353,7 @@
   box-sizing: border-box;
   background: #fffdf9;
   border: 1px solid #d9cec5;
-  border-radius: 9px;
+  
   box-shadow: 0 3px 10px rgb(0 0 0 / 7%);
   font-family: "Nunito", sans-serif;
 }
@@ -379,7 +376,7 @@
   color: #3d302d;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 6px;
+  
   font-family: "Nunito", sans-serif;
   font-size: 13px;
   font-weight: 600;
@@ -471,7 +468,7 @@
   align-items: center;
   justify-content: center;
   border: 1px solid transparent;
-  border-radius: 5px;
+  
   background: transparent;
   color: #3d302d;
   cursor: pointer;
@@ -549,7 +546,7 @@
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 0;
+  
   background: transparent;
   box-shadow: none;
   max-width: 100%;
@@ -567,7 +564,7 @@
   align-items: center;
   justify-content: center;
   border: 1px solid transparent;
-  border-radius: 4px;
+  
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -592,12 +589,6 @@
 /* Preservar os menus de preenchimento da tabela */
 .toolbar > .table-toolbar .table-fill-menu {
   position: relative;
-}
-.toolbar > .table-toolbar .table-fill-palette {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: 1100;
 }
 /* Ocultar grupos contextuais inativos */
 .toolbar > .infobox-toolbar[hidden],
@@ -632,7 +623,109 @@
   padding-left: 8px;
   margin-left: 4px;
 }
-/* Espaçamento consistente entre os ícones */
+/* Barras de bloco: nome do bloco e botões com texto */
+.toolbar > .block-bar-host,
+.toolbar > .infobox-toolbar,
+.toolbar > .card-toolbar,
+.toolbar > .gallery-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+  padding-left: 8px;
+  border-left: 1px solid var(--color-border, #d9cec5);
+}
+.toolbar > .infobox-toolbar[hidden],
+.toolbar > .card-toolbar[hidden],
+.toolbar > .gallery-toolbar[hidden] {
+  display: none;
+}
+.toolbar .block-name {
+  padding: 3px 8px;
+  color: #ffffff;
+  background: var(--color-primary, #7D2630);
+  
+  font-size: 12px;
+  font-weight: 700;
+}
+.toolbar > .infobox-toolbar > button,
+.toolbar > .card-toolbar > button,
+.toolbar > .table-toolbar > button,
+.toolbar > .table-toolbar .table-fill-menu > button,
+.toolbar > .action-button-toolbar > button,
+.toolbar > .gallery-toolbar > button {
+  width: auto;
+  min-width: 32px;
+  height: auto;
+  gap: 6px;
+  padding: 6px 10px;
+  font-size: 13px;
+  white-space: nowrap;
+  background: #ffffff;
+  border: 1px solid var(--color-border, #d9cec5);
+  
+  box-shadow: none;
+  border-color: var(--color-border, #d9cec5);
+}
+.toolbar > .action-button-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+  padding-left: 8px;
+  border-left: 1px solid var(--color-border, #d9cec5);
+}
+.toolbar > .action-button-toolbar[hidden] {
+  display: none;
+}
+.toolbar > .table-toolbar > button svg,
+.toolbar > .action-button-toolbar > button svg,
+.toolbar > .gallery-toolbar > button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.toolbar .tool-label {
+  line-height: 1;
+}
+.app-dialog .source-options {
+  display: grid;
+  gap: 8px;
+}
+.app-dialog .source-options button {
+  padding: 12px;
+  text-align: left;
+  background: #ffffff;
+  border: 1px solid var(--color-border-strong);
+  
+  cursor: pointer;
+}
+.app-dialog .source-options button:hover {
+  background: #f2e3e1;
+}
+.og-dialog .og-preview {
+  margin: 0 0 12px;
+  text-align: center;
+}
+.og-dialog .og-preview img {
+  display: block;
+  width: 100%;
+  max-height: 240px;
+  object-fit: contain;
+  background: #ffffff;
+  border: 1px solid var(--color-border-strong);
+  
+}
+.og-dialog .og-preview figcaption {
+  margin-top: 6px;
+  font-size: 13px;
+}
 .toolbar > .infobox-toolbar,
 .toolbar > .table-toolbar,
 .toolbar > .card-toolbar {

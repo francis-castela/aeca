@@ -20,10 +20,8 @@ import {
 } from "../src/shared/page-renderer.ts";
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const LEGACY_PAGES_DIRECTORY = resolve(PROJECT_ROOT, "conteudo/paginas");
 const SYSTEM_ROOT_DIRECTORIES = new Set([
   ".git",
-  "conteudo",
   "dist",
   "node_modules",
   "public",
@@ -117,13 +115,9 @@ function collect(
 }
 
 export function loadPages(): PageRecord[] {
-  const legacyPages: PageRecord[] = [];
-  const projectPages: PageRecord[] = [];
-  collect(LEGACY_PAGES_DIRECTORY, "", legacyPages);
-  collect(PROJECT_ROOT, "", projectPages, true);
-  const pagesBySlug = new Map(legacyPages.map((page) => [page.slug, page]));
-  for (const page of projectPages) pagesBySlug.set(page.slug, page);
-  return [...pagesBySlug.values()].sort((a, b) => a.slug.localeCompare(b.slug));
+  const pages: PageRecord[] = [];
+  collect(PROJECT_ROOT, "", pages, true);
+  return pages.sort((a, b) => a.slug.localeCompare(b.slug));
 }
 
 export function aecaPages(): Plugin {
@@ -137,7 +131,7 @@ export function aecaPages(): Plugin {
       server.middlewares.use((req, res, next) => {
         if (req.method !== "GET" && req.method !== "HEAD") return next();
         const pathname = decodeURIComponent((req.url ?? "/").split("?")[0]);
-        if (pathname === "/editor.html" || pathname.startsWith("/@")) {
+        if (pathname === "/editor.html" || pathname.startsWith("/@") || pathname.startsWith("/.editor/")) {
           return next();
         }
         const files = renderSite(loadPages(), { href: "/src/site/style.css" });

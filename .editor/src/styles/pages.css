@@ -4,7 +4,7 @@
   padding: 6px 12px;
   background: #ffffff;
   border: 1px solid var(--color-border-strong);
-  border-radius: 5px;
+  
 }
 .page-button:hover:not(:disabled),
 .mode-switch button:hover:not(:disabled) {
@@ -24,7 +24,7 @@
   overflow-y: auto;
   background: #fffdf9;
   border: 1px solid var(--color-border);
-  border-radius: 6px;
+  
   box-shadow: 0 6px 20px rgb(0 0 0 / 16%);
 }
 .file-menu-panel[hidden] {
@@ -36,7 +36,7 @@
   text-align: left;
   background: transparent;
   border: 0;
-  border-radius: 4px;
+  
   cursor: pointer;
 }
 .file-menu-panel button:hover:not(:disabled),
@@ -61,19 +61,31 @@
   color: var(--color-secondary);
   font-size: 12px;
 }
+#page-publish-quick {
+  margin-left: 12px;
+  margin-right: 12px;
+  padding: 6px 16px;
+  color: #ffffff;
+  background: var(--color-primary);
+  border: 1px solid var(--color-primary);
+  
+  font-weight: 700;
+  cursor: pointer;
+}
+#page-publish-quick:hover:not(:disabled) {
+  background: #641d26;
+}
+#page-publish-quick:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 .mode-switch {
   display: inline-flex;
   margin-left: auto;
 }
-.mode-switch button {
-  border-radius: 0;
-}
-.mode-switch button:first-child {
-  border-radius: 5px 0 0 5px;
-}
+
 .mode-switch button:last-child {
   margin-left: -1px;
-  border-radius: 0 5px 5px 0;
 }
 .mode-switch button[aria-pressed="true"] {
   color: #ffffff;
@@ -164,7 +176,7 @@
   color: #292421;
   background: #fffdf9;
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  
   box-shadow: 0 8px 30px rgb(0 0 0 / 20%);
 }
 .app-dialog::backdrop {
@@ -189,7 +201,7 @@
   width: 100%;
   padding: 9px 10px;
   border: 1px solid var(--color-border-strong);
-  border-radius: 4px;
+  
   background: #ffffff;
 }
 .loc-name-row {
@@ -213,7 +225,7 @@
   margin: 0;
   padding: 8px 10px;
   background: #fff4d6;
-  border-radius: 4px;
+  
   font-size: 13px;
 }
 .loc-help {
@@ -232,7 +244,7 @@
   gap: 4px;
   padding: 8px 10px;
   background: #f5f1ed;
-  border-radius: 4px;
+  
   font-size: 13px;
 }
 .folder-breadcrumb button,
@@ -262,7 +274,7 @@
   padding: 4px;
   overflow: auto;
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  
   list-style: none;
 }
 .folder-item {
@@ -272,7 +284,7 @@
   text-align: left;
   background: transparent;
   border: 0;
-  border-radius: 4px;
+  
   cursor: pointer;
 }
 .folder-item:hover,
@@ -289,7 +301,7 @@
 .folder-create-form {
   padding: 10px;
   background: #f5f1ed;
-  border-radius: 4px;
+  
 }
 .folder-create-row {
   display: flex;
@@ -299,7 +311,7 @@
   flex: 0 0 auto;
   padding: 8px 10px;
   border: 1px solid var(--color-border-strong);
-  border-radius: 4px;
+  
   background: #ffffff;
   cursor: pointer;
 }
@@ -307,6 +319,31 @@
   margin: 0;
   color: #9b1c2c;
   font-size: 12px;
+}
+.app-dialog .button-colors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.app-dialog .button-colors .button-color {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1px var(--color-border-strong);
+  cursor: pointer;
+}
+.app-dialog .button-colors .button-color[aria-checked="true"] {
+  box-shadow: 0 0 0 3px #292421;
+}
+.app-dialog .button-colors input[type="color"] {
+  width: 36px;
+  height: 30px;
+  padding: 0;
+}
+.app-dialog [hidden] {
+  display: none;
 }
 .app-dialog-actions {
   display: flex;
@@ -318,7 +355,7 @@
   padding: 8px 14px;
   background: #ffffff;
   border: 1px solid var(--color-border-strong);
-  border-radius: 4px;
+  
   cursor: pointer;
 }
 .app-dialog-actions .primary {
@@ -330,6 +367,69 @@
   color: #ffffff;
   background: #9b1c2c;
   border-color: #9b1c2c;
+}
+.review-dialog {
+  width: min(560px, calc(100vw - 32px));
+}
+.review-list {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+.review-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  border-left-width: 4px;
+  
+}
+.review-erro {
+  border-left-color: #9b1c2c;
+}
+.review-aviso {
+  border-left-color: #c58a00;
+}
+.review-text {
+  flex: 1 1 220px;
+  line-height: 1.4;
+}
+.review-item button {
+  padding: 6px 10px;
+  background: #ffffff;
+  border: 1px solid var(--color-border-strong);
+  
+  cursor: pointer;
+}
+.describe-list {
+  display: grid;
+  gap: 12px;
+  max-height: 50vh;
+  margin: 12px 0;
+  overflow-y: auto;
+}
+.describe-row {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 4px 12px;
+  align-items: center;
+}
+.describe-row img {
+  grid-row: span 2;
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  
+}
+.describe-row input {
+  padding: 8px;
+  border: 1px solid var(--color-border-strong);
+  
 }
 .pages-list {
   display: grid;
@@ -348,7 +448,7 @@
   text-align: left;
   background: #ffffff;
   border: 1px solid var(--color-border);
-  border-radius: 5px;
+  
   cursor: pointer;
 }
 .pages-item:hover,

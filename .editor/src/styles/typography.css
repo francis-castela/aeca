@@ -41,9 +41,12 @@
 }
 /* Indicação visual da imagem selecionada */
 .tiptap-content img.ProseMirror-selectednode {
-  outline: 2px solid #7D2630;
-  outline-offset: 3px;
-  border-radius: 2px;
+  outline: 3px solid #7D2630;
+  outline-offset: -3px;
+  
+}
+.tiptap-content .editor-photo-gallery {
+  cursor: default;
 }
 /* Galeria vazia */
 .tiptap-content .editor-photo-gallery > p {

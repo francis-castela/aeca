@@ -3,12 +3,17 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "bin": {
+    "editor": ".editor/bin/editor.js",
+    "aeca-editor": ".editor/bin/editor.js"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "test": "node --test \".editor/tests/*.test.ts\"",
     "preview": "vite preview",
-    "editor-server": "node scripts/editor-server.js",
-    "start": "concurrently -k \"npm:dev\" \"npm:editor-server\""
+    "editor": "node .editor/bin/editor.js",
+    "start": "node .editor/bin/editor.js"
   },
   "devDependencies": {
     "concurrently": "^10.0.6",

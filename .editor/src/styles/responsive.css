@@ -36,7 +36,7 @@
   color: #514640;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 4px;
+  
   font-size: 12px;
   transition: background 180ms ease, border-color 180ms ease;
 }

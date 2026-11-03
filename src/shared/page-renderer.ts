@@ -10,9 +10,21 @@
  * Este módulo não depende de DOM nem de Node: roda no navegador e no build.
  */
 
+import {
+  SITE_FOOTER,
+  SITE_HEAD_LINKS,
+  SITE_HEADER,
+  SITE_MENU_SCRIPT
+} from "../site/chrome.ts";
+import {
+  renderShowsListing,
+  SHOWS_INDEX_SLUG,
+  SHOWS_SCRIPT
+} from "./shows-listing.ts";
+
 export const SITE_NAME = "Anchieta Arte Cênica";
 /** Página cujo conteúdo, quando publicado, vira a home (`/`). */
-export const HOME_SLUG = "inicio";
+export const HOME_SLUG = "index";
 
 export type PageRecord = {
   slug: string;
@@ -20,7 +32,37 @@ export type PageRecord = {
   content: string;
   published: boolean;
   updatedAt?: string;
+  /** Caminho (ex.: /logos/x.jpg) da imagem de compartilhamento. */
+  ogImage?: string | null;
 };
+
+/** Endereço absoluto usado nas metatags de compartilhamento (OG). */
+export const SITE_ORIGIN = "http://aeca.com.br";
+export const DEFAULT_OG_IMAGE = "/logos/logo-aeca-header-og.jpg";
+
+const OG_PATH = /^\/[^\s"<>]+\.jpe?g$/i;
+
+function ogMetaTags(page: PageRecord | undefined, title: string, description: string): string {
+  const image = page?.ogImage && OG_PATH.test(page.ogImage)
+    ? page.ogImage
+    : DEFAULT_OG_IMAGE;
+  const path = !page || page.slug === HOME_SLUG
+    ? "/"
+    : page.slug.endsWith("/index")
+      ? `/${page.slug.slice(0, -5)}`
+      : `/${page.slug}.html`;
+  const url = `${SITE_ORIGIN}${path}`;
+  const tags = [
+    `<meta property="og:type" content="website" />`,
+    `<meta property="og:site_name" content="${escapeHtml(SITE_NAME)}" />`,
+    `<meta property="og:title" content="${escapeHtml(title)}" />`,
+    ...(description ? [`<meta property="og:description" content="${escapeHtml(description)}" />`] : []),
+    `<meta property="og:url" content="${escapeHtml(url)}" />`,
+    `<meta property="og:image" content="${escapeHtml(SITE_ORIGIN + image)}" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`
+  ];
+  return "\n    " + tags.join("\n    ");
+}
 
 export type Stylesheet = { href: string } | { inline: string };
 
@@ -35,7 +77,6 @@ export const RESERVED_ROOT_SLUGS = [
   "api",
   "assets",
   "editor",
-  "index",
   "media",
   "404"
 ];
@@ -148,12 +189,14 @@ function sanitizeStyle(value: string): string {
     if (property === "text-align" && /^(left|right|center|justify)$/i.test(val)) {
       kept.push(`text-align: ${val.toLowerCase()}`);
     } else if (
-      property === "background-color" &&
+      (property === "background-color" || property === "color") &&
       /^(#[0-9a-f]{3,8}|[a-z]+|rgba?\(\s*[\d.\s,%/]+\))$/i.test(val)
     ) {
-      kept.push(`background-color: ${val}`);
+      kept.push(`${property}: ${val}`);
+    } else if (property === "font-size" && /^\d{1,2}px$/.test(val)) {
+      kept.push(`font-size: ${val}`);
     } else if (
-      (property === "width" || property === "min-width" || property === "max-width") &&
+      (property === "width" || property === "min-width" || property === "max-width" || property === "height") &&
       /^\d+(\.\d+)?(px|%|em|rem)$/.test(val)
     ) {
       kept.push(`${property}: ${val}`);
@@ -267,7 +310,196 @@ export function sanitizeContent(html: string): string {
 /* Renderização                                                        */
 /* ------------------------------------------------------------------ */
 
-type NavItem = { href: string; label: string; current: boolean };
+/**
+ * Carrossel de fotos (setas, arrastar, indicadores) e ampliação das imagens.
+ * É só um reforço: sem JavaScript a galeria continua sendo uma faixa de fotos
+ * rolável e as imagens continuam visíveis.
+ */
+const PAGE_SCRIPT = `<script>
+(function () {
+  var root = document.querySelector(".page-content");
+  if (!root) return;
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var justDragged = false;
+
+  function setupCarousel(gallery) {
+    var slides = gallery.querySelectorAll("img");
+    if (slides.length < 2 || gallery.parentNode.classList.contains("carousel")) return;
+    var wrap = document.createElement("div");
+    wrap.className = "carousel";
+    gallery.parentNode.insertBefore(wrap, gallery);
+    wrap.appendChild(gallery);
+    gallery.setAttribute("tabindex", "0");
+    gallery.setAttribute("role", "region");
+    gallery.setAttribute("aria-roledescription", "carrossel");
+    gallery.setAttribute("aria-label", "Galeria de fotos");
+    function button(className, label, text) {
+      var item = document.createElement("button");
+      item.type = "button";
+      item.className = className;
+      item.setAttribute("aria-label", label);
+      item.textContent = text;
+      return item;
+    }
+    var previous = button("carousel-btn carousel-prev", "Foto anterior", "\\u2039");
+    var next = button("carousel-btn carousel-next", "Pr\\u00f3xima foto", "\\u203a");
+    var count = document.createElement("span");
+    count.className = "carousel-count";
+    var dots = document.createElement("div");
+    dots.className = "carousel-dots";
+    var dotButtons = [];
+    function width() { return gallery.clientWidth || 1; }
+    function current() { return Math.max(0, Math.min(slides.length - 1, Math.round(gallery.scrollLeft / width()))); }
+    function go(index) {
+      index = Math.max(0, Math.min(slides.length - 1, index));
+      gallery.scrollTo({ left: index * width(), behavior: reduce ? "auto" : "smooth" });
+    }
+    function sync() {
+      var active = current();
+      for (var i = 0; i < dotButtons.length; i++) {
+        dotButtons[i].setAttribute("aria-current", i === active ? "true" : "false");
+      }
+      count.textContent = (active + 1) + "/" + slides.length;
+      previous.disabled = active === 0;
+      next.disabled = active === slides.length - 1;
+    }
+    for (var i = 0; i < slides.length; i++) {
+      (function (index) {
+        var dot = button("carousel-dot", "Ir para a foto " + (index + 1), "");
+        dot.addEventListener("click", function () { go(index); });
+        dots.appendChild(dot);
+        dotButtons.push(dot);
+      })(i);
+    }
+    previous.addEventListener("click", function () { go(current() - 1); });
+    next.addEventListener("click", function () { go(current() + 1); });
+    gallery.addEventListener("scroll", sync);
+    gallery.addEventListener("keydown", function (event) {
+      if (event.key === "ArrowLeft") { event.preventDefault(); go(current() - 1); }
+      if (event.key === "ArrowRight") { event.preventDefault(); go(current() + 1); }
+    });
+    window.addEventListener("resize", sync);
+
+    // Arrastar com o mouse (no toque a rolagem nativa já funciona)
+    var startX = 0, startLeft = 0, down = false, moved = false;
+    gallery.addEventListener("pointerdown", function (event) {
+      if (event.pointerType !== "mouse" || event.button !== 0) return;
+      down = true; moved = false; startX = event.clientX; startLeft = gallery.scrollLeft;
+    });
+    window.addEventListener("pointermove", function (event) {
+      if (!down) return;
+      var delta = event.clientX - startX;
+      if (!moved && Math.abs(delta) > 5) { moved = true; gallery.classList.add("is-dragging"); }
+      if (moved) gallery.scrollLeft = startLeft - delta;
+    });
+    function release(event) {
+      if (!down) return;
+      down = false;
+      if (!moved) return;
+      var delta = event.clientX - startX;
+      gallery.classList.remove("is-dragging");
+      var target = Math.round(startLeft / width());
+      if (delta < -width() / 6) target += 1;
+      else if (delta > width() / 6) target -= 1;
+      go(target);
+      justDragged = true;
+      setTimeout(function () { justDragged = false; }, 0);
+    }
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+
+    wrap.appendChild(previous);
+    wrap.appendChild(next);
+    wrap.appendChild(count);
+    wrap.appendChild(dots);
+    sync();
+  }
+
+  // Ampliação com animação a partir da posição da imagem
+  var opening = false;
+  function fit(image) {
+    var ratio = (image.naturalWidth || 1) / (image.naturalHeight || 1);
+    var maxW = window.innerWidth * 0.94;
+    var maxH = window.innerHeight * 0.9;
+    var w = Math.min(maxW, maxH * ratio);
+    return { left: (window.innerWidth - w) / 2, top: (window.innerHeight - w / ratio) / 2, width: w, height: w / ratio };
+  }
+  function place(clone, box) {
+    clone.style.left = box.left + "px";
+    clone.style.top = box.top + "px";
+    clone.style.width = box.width + "px";
+    clone.style.height = box.height + "px";
+  }
+  function openLightbox(source) {
+    if (opening) return;
+    opening = true;
+    var from = source.getBoundingClientRect();
+    var overlay = document.createElement("div");
+    overlay.className = "aeca-lightbox";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", source.alt || "Imagem ampliada");
+    var clone = document.createElement("img");
+    clone.src = source.currentSrc || source.src;
+    clone.alt = source.alt;
+    clone.style.objectFit = getComputedStyle(source).objectFit;
+    place(clone, { left: from.left, top: from.top, width: from.width, height: from.height });
+    var close = document.createElement("button");
+    close.type = "button";
+    close.className = "aeca-lightbox-close";
+    close.setAttribute("aria-label", "Fechar imagem");
+    close.textContent = "\\u00d7";
+    overlay.appendChild(clone);
+    overlay.appendChild(close);
+    document.body.appendChild(overlay);
+    close.focus();
+    var closing = false;
+    function finish() {
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onResize);
+      overlay.remove();
+      source.style.visibility = "";
+      opening = false;
+      source.focus && source.focus({ preventScroll: true });
+    }
+    function shut() {
+      if (closing) return;
+      closing = true;
+      var back = source.getBoundingClientRect();
+      source.style.visibility = "hidden";
+      overlay.classList.remove("is-open");
+      clone.style.objectFit = getComputedStyle(source).objectFit;
+      place(clone, back);
+      if (reduce) finish(); else setTimeout(finish, 260);
+    }
+    function onKey(event) { if (event.key === "Escape") shut(); }
+    function onResize() { if (!closing) place(clone, fit(clone)); }
+    overlay.addEventListener("click", shut);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onResize);
+    source.style.visibility = "hidden";
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        overlay.classList.add("is-open");
+        clone.style.objectFit = "contain";
+        place(clone, fit(source));
+      });
+    });
+  }
+
+  Array.prototype.forEach.call(root.querySelectorAll(".editor-photo-gallery"), setupCarousel);
+  Array.prototype.forEach.call(root.querySelectorAll("img"), function (image) {
+    if (image.closest("a")) return;
+    image.classList.add("zoomable");
+    image.setAttribute("tabindex", "0");
+    image.setAttribute("role", "button");
+    image.addEventListener("click", function () { if (!justDragged) openLightbox(image); });
+    image.addEventListener("keydown", function (event) {
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openLightbox(image); }
+    });
+  });
+})();
+</script>`;
 
 function pageLabel(page: PageRecord): string {
   return page.title.trim() || page.slug;
@@ -277,41 +509,13 @@ function byLabel(a: PageRecord, b: PageRecord): number {
   return pageLabel(a).localeCompare(pageLabel(b), "pt-BR");
 }
 
-function buildNav(pages: PageRecord[], currentSlug: string | null): NavItem[] {
-  const items: NavItem[] = [
-    { href: "/", label: "Início", current: currentSlug === HOME_SLUG }
-  ];
-  const top = pages
-    .filter((p) => p.slug !== HOME_SLUG && !p.slug.includes("/"))
-    .sort(byLabel);
-  for (const page of top) {
-    items.push({
-      href: pageHref(page.slug),
-      label: pageLabel(page),
-      current: page.slug === currentSlug
-    });
-  }
-  return items;
-}
-
-function renderChrome(nav: NavItem[], main: string): string {
-  const links = nav
-    .map(
-      (item) =>
-        `<a href="${escapeHtml(item.href)}"${
-          item.current ? ' aria-current="page"' : ""
-        }>${escapeHtml(item.label)}</a>`
-    )
-    .join("\n        ");
-  return `<header class="cabecalho">
-      <a class="marca" href="/">${escapeHtml(SITE_NAME)}</a>
-      <nav aria-label="Navegação principal">
-        ${links}
-      </nav>
-    </header>
-    <main class="pagina">
+function renderChrome(main: string): string {
+  return `${SITE_HEADER}
+    <main class="pagina" id="conteudo-principal" tabindex="-1">
 ${main}
-    </main>`;
+    </main>
+    ${SITE_FOOTER}
+    ${SITE_MENU_SCRIPT}`;
 }
 
 function renderDocument(options: {
@@ -320,6 +524,8 @@ function renderDocument(options: {
   stylesheet: Stylesheet;
   preview?: boolean;
   page?: PageRecord;
+  ogTitle?: string;
+  description?: string;
 }): string {
   const style =
     "href" in options.stylesheet
@@ -330,14 +536,19 @@ function renderDocument(options: {
     ? `
     <meta name="aeca-page-title" content="${escapeHtml(options.page.title)}" />
     <meta name="aeca-page-published" content="${options.page.published ? "true" : "false"}" />
-    <meta name="aeca-page-updated-at" content="${escapeHtml(options.page.updatedAt ?? "")}" />`
+    <meta name="aeca-page-updated-at" content="${escapeHtml(options.page.updatedAt ?? "")}" />${
+      options.page.ogImage && OG_PATH.test(options.page.ogImage)        ? `\n    <meta name="aeca-page-og-image" content="${escapeHtml(options.page.ogImage)}" />`
+        : ""
+    }`
     : "";
+  const og = ogMetaTags(options.page, options.ogTitle ?? options.title, options.description ?? "");
   return `<!doctype html>
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#fdf8f4" />${base}${pageMetadata}
+    <meta name="theme-color" content="#fdf8f4" />    ${base}${pageMetadata}${og}
+    ${SITE_HEAD_LINKS}
     <title>${escapeHtml(options.title)}</title>
     ${style}
   </head>
@@ -359,7 +570,19 @@ export type RenderOptions = {
   stylesheet: Stylesheet;
   /** Prévia no editor: links abrem em nova aba. O restante é idêntico. */
   preview?: boolean;
+  /** Cópia salva em disco pelo editor: sem a listagem automática. */
+  stored?: boolean;
 };
+
+/**
+ * Páginas antigas usavam h1 dentro do conteúdo (o h1 agora é só o título
+ * da página). Se houver algum h1, todos os títulos descem um nível.
+ * Sem h1 o conteúdo já está no formato novo, então repetir é seguro.
+ */
+export function demoteLegacyHeadings(html: string): string {
+  if (!/<h1[\s>]/i.test(html)) return html;
+  return html.replace(/<(\/?)h([1-5])(?=[\s>])/gi, (_m, slash, level) => `<${slash}h${Number(level) + 1}`);
+}
 
 /** HTML completo de uma página pública. */
 export function renderPageDocument(
@@ -369,12 +592,32 @@ export function renderPageDocument(
   const heading = page.title.trim()
     ? `        <h1 class="pagina-titulo">${escapeHtml(page.title.trim())}</h1>\n`
     : "";
+  const content = sanitizeContent(demoteLegacyHeadings(page.content));
   const main = `      <article class="pagina-conteudo">
-${heading}        <div class="page-content"><!--aeca-content-start-->${sanitizeContent(page.content)}<!--aeca-content-end--></div>
+${heading}        <div class="page-content"><!--aeca-content-start-->${content}<!--aeca-content-end--></div>
       </article>`;
+  const isShowsIndex = page.slug === SHOWS_INDEX_SLUG && !options.stored;
+  const listing = isShowsIndex ? renderShowsListing(options.pages, options.preview) : "";
+  const mainWithListing = listing
+    ? main.replace(
+        "<!--aeca-content-end--></div>",
+        `<!--aeca-content-end-->\n${listing}</div>`
+      )
+    : main;
+  const hasImages = /<img[\s>]/i.test(content) || /<img[\s>]/i.test(listing);
+  const enhancements =
+    (hasImages ? `\n    ${PAGE_SCRIPT}` : "") +
+    (isShowsIndex ? `\n    ${SHOWS_SCRIPT}` : "");
+  const firstParagraph = /<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(content)?.[1] ?? "";
+  const description = decodeHtmlEntities(firstParagraph.replace(/<[^>]*>/g, " "))
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 200);
   return renderDocument({
     title: pageTitleTag(page.title),
-    body: renderChrome(buildNav(options.pages, page.slug), main),
+    ogTitle: page.title.trim() || SITE_NAME,
+    description,
+    body: renderChrome(mainWithListing) + enhancements,
     stylesheet: options.stylesheet,
     preview: options.preview,
     page
@@ -442,7 +685,8 @@ elementContent(html, "body", /<body\b/i) ??
     title,
     content,
     published: metaContent(html, "aeca-page-published") !== "false",
-    updatedAt: metaContent(html, "aeca-page-updated-at") ?? undefined
+    updatedAt: metaContent(html, "aeca-page-updated-at") ?? undefined,
+    ogImage: metaContent(html, "aeca-page-og-image") ?? undefined
   };
 }
 
@@ -468,19 +712,19 @@ ${content}
       </article>`;
   return renderDocument({
     title: SITE_NAME,
-    body: renderChrome(buildNav(pages, HOME_SLUG), main),
+    body: renderChrome(main),
     stylesheet
   });
 }
 
-function renderNotFound(pages: PageRecord[], stylesheet: Stylesheet): string {
+function renderNotFound(stylesheet: Stylesheet): string {
   const main = `      <article class="pagina-conteudo">
         <h1 class="pagina-titulo">Página não encontrada</h1>
         <p><a href="/">Voltar ao início</a></p>
       </article>`;
   return renderDocument({
     title: `Página não encontrada — ${SITE_NAME}`,
-    body: renderChrome(buildNav(pages, null), main),
+    body: renderChrome(main),
     stylesheet
   });
 }
@@ -507,7 +751,7 @@ export function renderSite(
       html: renderFallbackHome(pages, stylesheet)
     });
   }
-  files.push({ file: "404.html", html: renderNotFound(pages, stylesheet) });
+  files.push({ file: "404.html", html: renderNotFound(stylesheet) });
   return files;
 }
 
@@ -524,6 +768,9 @@ export function resolveSiteFile(
     return files.find((f) => f.file === "index.html");
   }
   if (path === "404.html") return undefined;
-  if (!path.endsWith(".html")) path += ".html";
+  if (!path.endsWith(".html")) {
+    const direct = files.find((f) => f.file === `${path}.html` && f.file !== "404.html");
+    return direct ?? files.find((f) => f.file === `${path}/index.html`);
+  }
   return files.find((f) => f.file === path && f.file !== "404.html");
 }
