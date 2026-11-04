@@ -74,7 +74,19 @@ Cada bloco mostra uma barra própria, com o nome do bloco e botões com texto, q
 | **Galeria de fotos** | Carrossel estilo Instagram; a imagem aparece inteira dentro do quadro | Adicionar (computador, biblioteca, URL), mover foto, descrição (texto alternativo), remover foto, excluir galeria |
 | **Grade de cards** | Cards de apoiadores (categoria, nome, instituição, logo) | Adicionar, mover, logo, remover |
 | **Botão** | Botão chamativo: ingresso, WhatsApp, e-mail, telefone ou link; texto e cor livres | Editar botão, remover (também: duplo clique no botão) |
+| **Vídeo** (Inserir → Vídeo) | Vídeo do YouTube ou Vimeo por link, com descrição para leitores de tela; só esses dois sites são aceitos | Selecionar o bloco e apagar |
 | **Tabela** | Tabela com cor de fundo por célula ou linha (inclusive transparente); ajusta-se ao lado da infobox | Linhas e colunas, mover linha ↑/↓, linha de título, mesclar, dividir, cor da célula/linha, excluir |
+
+### Automações ao publicar
+
+- **Modelo de espetáculo:** Arquivo → “Novo espetáculo (modelo)” cria a página com infobox, ingressos,
+  classificação, elenco e ficha técnica. Textos `[entre colchetes]` são campos; a revisão avisa se sobrar algum.
+- **Lista de pessoas:** Arquivo → “Lista de pessoas…” edita nome/link. Na revisão, nomes do elenco que não estão
+  na lista aparecem com o botão “Adicionar à lista”.
+- **Revisão:** além dos avisos anteriores, confere níveis de título, links genéricos (“clique aqui”),
+  contraste de cores (mínimo 4,5:1) e se há parágrafo de resumo.
+- **No build:** `sitemap.xml`, `robots.txt`, `<link rel="canonical">` e JSON-LD `Event` (datas, local, menor preço
+  e link de ingresso, lidos da infobox/tabela/botão) para páginas `espetaculos/AAAA/nome`.
 
 ### No site publicado
 
@@ -177,7 +189,9 @@ Aceita só conexões de `127.0.0.1`/`localhost` (verifica `Host` e `Origin`). Co
 | `GET /api/pages` · `POST /api/pages` | Listar páginas · criar (nunca sobrescreve) |
 | `GET/PUT/DELETE /api/pages/<slug>` | Ler · regravar (rejeita versão obsoleta com 409 via `expectedUpdatedAt`) · excluir |
 | `GET/POST /api/page-folders` | Listar/criar pastas para o explorador de “Publicar” |
-| `GET/POST /api/media` | Listar/enviar imagens (jpg, png, webp, gif) para `public/media` |
+| `GET/POST /api/media` | Listar/enviar imagens (jpg, png, webp, gif) para `public/media`; JPG/PNG são convertidos para WebP (qualidade 82) quando fica menor |
+| `GET/PUT /api/people` | Ler/gravar a lista de pessoas (`espetaculos/pessoas-links.csv`): https obrigatório, sem nomes repetidos, ordenada |
+| `GET /api/media-info` | Dimensões e versões reduzidas (480/800/1200 px em `public/media/w/`, criadas com `sharp` se faltarem) usadas no `srcset` |
 | `DELETE /api/media/<arquivo>` · rename | Excluir/renomear imagem (recusa se estiver em uso) |
 | `POST /api/og-images` | Grava o JPG (≤ 300 KB) da imagem de compartilhamento em `public/og/<slug>-og.jpg` |
 
@@ -211,3 +225,10 @@ Escritas são atômicas (arquivo temporário + rename). Pastas do sistema (`.edi
 - **Erro ao iniciar depois de trocar de sistema (Windows ↔ Linux):** rode `npm ci` de novo; os binários
   das dependências são específicos de cada sistema.
 - **Fontes não aparecem:** Bebas Neue e Nunito vêm do Google Fonts; é preciso internet.
+
+## Arquivos salvos e cabeçalho/rodapé
+
+Cada página `.html` guarda apenas metadados (`aeca-page-*`), título e conteúdo.
+O cabeçalho, o rodapé, o menu, os estilos e os scripts não ficam nesses arquivos:
+são aplicados em todas as páginas no `npm run build` (edite `src/site/chrome.ts`
+e o CSS do site). O `srcset` e as dimensões das imagens também são calculados no build.

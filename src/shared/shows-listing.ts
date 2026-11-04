@@ -44,7 +44,7 @@ function escape(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
-function plainText(html: string): string {
+export function plainText(html: string): string {
   return decode(html.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
 }
 
@@ -61,16 +61,21 @@ export function isShowSlug(slug: string): boolean {
   return SHOW_SLUG.test(slug);
 }
 
+/** Primeiro parágrafo com texto, ignorando o que está dentro de infoboxes. */
+export function firstParagraphText(content: string): string {
+  const body = content.replace(/<aside\b[^>]*data-infobox[^>]*>[\s\S]*?<\/aside>/gi, "");
+  for (const paragraph of body.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)) {
+    const text = plainText(paragraph[1]);
+    if (text) return text;
+  }
+  return "";
+}
+
 export function showFromPage(page: ShowSource): Show | null {
   const match = SHOW_SLUG.exec(page.slug);
   if (!match || !page.published) return null;
   const infobox = /<aside\b[^>]*data-infobox[^>]*>[\s\S]*?<\/aside>/i.exec(page.content)?.[0] ?? "";
-  const body = infobox ? page.content.replace(infobox, "") : page.content;
-  let summary = "";
-  for (const paragraph of body.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)) {
-    summary = plainText(paragraph[1]);
-    if (summary) break;
-  }
+  const summary = firstParagraphText(page.content);
   const image = /<img\b[^>]*>/i.exec(infobox)?.[0] ?? "";
   const source = /\bsrc=["']([^"']+)["']/i.exec(image)?.[1];
   const title = page.title.trim() || match[2];

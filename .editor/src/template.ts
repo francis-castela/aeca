@@ -17,8 +17,10 @@ export const EDITOR_TEMPLATE = `
         aria-controls="file-menu-panel">Arquivo</button>
       <div id="file-menu-panel" class="file-menu-panel" hidden>
         <button type="button" id="page-new">Novo documento</button>
+        <button type="button" id="page-new-show">Novo espetáculo (modelo)</button>
         <button type="button" id="page-open">Abrir páginas existentes</button>
         <button type="button" id="page-publish">Publicar página</button>
+        <button type="button" id="people-list">Lista de pessoas…</button>
         <button type="button" id="page-delete" class="file-menu-danger">Excluir página</button>
       </div>
     </div>

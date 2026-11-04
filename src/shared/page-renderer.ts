@@ -10,6 +10,8 @@
  * Este módulo não depende de DOM nem de Node: roda no navegador e no build.
  */
 
+import { isEmbedUrl } from "./video.ts";
+import { CARDS_SCRIPT } from "./cards.ts";
 import {
   SITE_FOOTER,
   SITE_HEAD_LINKS,
@@ -17,6 +19,13 @@ import {
   SITE_MENU_SCRIPT
 } from "../site/chrome.ts";
 import {
+  buildEventJsonLd,
+  renderRobots,
+  renderSitemap,
+  type SitemapEntry
+} from "./seo.ts";
+import {
+  firstParagraphText,
   renderShowsListing,
   SHOWS_INDEX_SLUG,
   SHOWS_SCRIPT
@@ -42,16 +51,21 @@ export const DEFAULT_OG_IMAGE = "/logos/logo-aeca-header-og.jpg";
 
 const OG_PATH = /^\/[^\s"<>]+\.jpe?g$/i;
 
+/** Endereço público de uma página (a home é "/" e "x/index" vira "/x/"). */
+export function pagePath(slug: string): string {
+  if (slug === HOME_SLUG) return "/";
+  return slug.endsWith("/index") ? `/${slug.slice(0, -5)}` : `/${slug}.html`;
+}
+
+function pageUrl(page: PageRecord | undefined): string {
+  return `${SITE_ORIGIN}${page ? pagePath(page.slug) : "/"}`;
+}
+
 function ogMetaTags(page: PageRecord | undefined, title: string, description: string): string {
   const image = page?.ogImage && OG_PATH.test(page.ogImage)
     ? page.ogImage
     : DEFAULT_OG_IMAGE;
-  const path = !page || page.slug === HOME_SLUG
-    ? "/"
-    : page.slug.endsWith("/index")
-      ? `/${page.slug.slice(0, -5)}`
-      : `/${page.slug}.html`;
-  const url = `${SITE_ORIGIN}${path}`;
+  const url = pageUrl(page);
   const tags = [
     `<meta property="og:type" content="website" />`,
     `<meta property="og:site_name" content="${escapeHtml(SITE_NAME)}" />`,
@@ -287,6 +301,20 @@ export function sanitizeContent(html: string): string {
       if (closing && name === skipping) skipping = null;
       continue;
     }
+    if (name === "iframe") {
+      // Só vídeos de YouTube/Vimeo, com atributos fixos.
+      if (!closing && !whole.endsWith("/>")) {
+        const src = /\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(rawAttributes ?? "");
+        const value = decodeEntities(src?.[1] ?? src?.[2] ?? "");
+        if (isEmbedUrl(value)) {
+          const title = /\stitle\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(rawAttributes ?? "");
+          const label = decodeEntities(title?.[1] ?? title?.[2] ?? "Vídeo");
+          output += `<iframe src="${escapeHtml(value)}" title="${escapeHtml(label)}" loading="lazy" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+        }
+        skipping = "iframe";
+      }
+      continue;
+    }
     if (DROP_WITH_CONTENT.has(name)) {
       if (!closing && !whole.endsWith("/>")) skipping = name;
       continue;
@@ -518,6 +546,18 @@ ${main}
     ${SITE_MENU_SCRIPT}`;
 }
 
+function pageMetadataTags(page: PageRecord | undefined): string {
+  if (!page) return "";
+  return `
+    <meta name="aeca-page-title" content="${escapeHtml(page.title)}" />
+    <meta name="aeca-page-published" content="${page.published ? "true" : "false"}" />
+    <meta name="aeca-page-updated-at" content="${escapeHtml(page.updatedAt ?? "")}" />${
+      page.ogImage && OG_PATH.test(page.ogImage)
+        ? `\n    <meta name="aeca-page-og-image" content="${escapeHtml(page.ogImage)}" />`
+        : ""
+    }`;
+}
+
 function renderDocument(options: {
   title: string;
   body: string;
@@ -526,28 +566,43 @@ function renderDocument(options: {
   page?: PageRecord;
   ogTitle?: string;
   description?: string;
+  /** JSON-LD já escapado para uso dentro de <script type="application/ld+json">. */
+  jsonLd?: string | null;
+  /** Arquivo salvo: só metadados e conteúdo. Cabeçalho, rodapé, estilos e scripts são aplicados no build. */
+  stored?: boolean;
 }): string {
+  if (options.stored) {
+    return `<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />${pageMetadataTags(options.page)}
+    <title>${escapeHtml(options.title)}</title>
+  </head>
+  <body>
+${options.body}
+  </body>
+</html>
+`;
+  }
   const style =
     "href" in options.stylesheet
       ? `<link rel="stylesheet" href="${escapeHtml(options.stylesheet.href)}" />`
       : `<style>${options.stylesheet.inline.replace(/<\/style/gi, "<\\/style")}</style>`;
   const base = options.preview ? '\n    <base target="_blank" />' : "";
-  const pageMetadata = options.page
-    ? `
-    <meta name="aeca-page-title" content="${escapeHtml(options.page.title)}" />
-    <meta name="aeca-page-published" content="${options.page.published ? "true" : "false"}" />
-    <meta name="aeca-page-updated-at" content="${escapeHtml(options.page.updatedAt ?? "")}" />${
-      options.page.ogImage && OG_PATH.test(options.page.ogImage)        ? `\n    <meta name="aeca-page-og-image" content="${escapeHtml(options.page.ogImage)}" />`
-        : ""
-    }`
-    : "";
+  const pageMetadata = pageMetadataTags(options.page);
   const og = ogMetaTags(options.page, options.ogTitle ?? options.title, options.description ?? "");
+  const canonical = options.page && !options.preview
+    ? `\n    <link rel="canonical" href="${escapeHtml(pageUrl(options.page))}" />`
+    : "";
+  const jsonLd = options.jsonLd
+    ? `\n    <script type="application/ld+json">${options.jsonLd}</script>`
+    : "";
   return `<!doctype html>
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#fdf8f4" />    ${base}${pageMetadata}${og}
+    <meta name="theme-color" content="#fdf8f4" />    ${base}${pageMetadata}${og}${canonical}${jsonLd}
     ${SITE_HEAD_LINKS}
     <title>${escapeHtml(options.title)}</title>
     ${style}
@@ -572,7 +627,133 @@ export type RenderOptions = {
   preview?: boolean;
   /** Cópia salva em disco pelo editor: sem a listagem automática. */
   stored?: boolean;
+  /** Dimensões e versões reduzidas das imagens de /media (fornecidas pelo editor). */
+  media?: MediaInfo;
+  /** Pessoas com link (espetaculos/pessoas-links.csv), usadas nas tabelas de espetáculos. */
+  people?: PersonLink[];
 };
+
+export type PersonLink = { name: string; url: string };
+
+/** Lê o CSV "nome,link" (primeira linha é o cabeçalho). */
+export function parsePeopleCsv(csv: string): PersonLink[] {
+  const people: PersonLink[] = [];
+  for (const line of csv.replace(/^\uFEFF/, "").split(/\r?\n/).slice(1)) {
+    const cut = line.lastIndexOf(",");
+    if (cut < 0) continue;
+    const name = line.slice(0, cut).trim().replace(/^"|"$/g, "").trim();
+    const url = line.slice(cut + 1).trim();
+    if (name && isSafeUrl(url, true)) people.push({ name, url });
+  }
+  return people;
+}
+
+/**
+ * Transforma em link os nomes da lista que aparecem em células de tabela
+ * (já filtradas). Nomes dentro de links existentes não mudam, então repetir
+ * é seguro. Só atua em páginas de espetáculos e não altera o conteúdo salvo.
+ */
+export function linkPeopleInTables(html: string, people: PersonLink[]): string {
+  if (people.length === 0) return html;
+  const byName = new Map<string, string>();
+  for (const person of people) byName.set(person.name.toLowerCase(), person.url);
+  const names = [...byName.keys()]
+    .map((name) => escapeHtml(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+"))
+    .sort((a, b) => b.length - a.length);
+  const matcher = new RegExp(
+    `(?<![\\p{L}\\p{N}])(?:${names.join("|")})(?![\\p{L}\\p{N}])`,
+    "giu"
+  );
+  let cells = 0;
+  let anchors = 0;
+  return html
+    .split(/(<[^>]*>)/)
+    .map((part) => {
+      if (part.startsWith("<")) {
+        const tag = /^<(\/?)([a-zA-Z0-9]+)/.exec(part);
+        if (tag) {
+          const name = tag[2].toLowerCase();
+          const delta = tag[1] ? -1 : 1;
+          if (name === "td" || name === "th") cells = Math.max(0, cells + delta);
+          if (name === "a") anchors = Math.max(0, anchors + delta);
+        }
+        return part;
+      }
+      if (cells === 0 || anchors > 0) return part;
+      return part.replace(matcher, (found) => {
+        const url = byName.get(decodeEntities(found).replace(/\s+/g, " ").toLowerCase());
+        return url
+          ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${found}</a>`
+          : found;
+      });
+    })
+    .join("");
+}
+
+export type MediaInfo = Record<
+  string,
+  { width: number; height: number; variants: number[] }
+>;
+
+export const MEDIA_VARIANT_WIDTHS = [480, 800, 1200];
+
+export function mediaVariantUrl(filename: string, width: number): string {
+  return `/media/w/${width}/${filename}`;
+}
+
+function setAttribute(attributes: string, name: string, value: string): string {
+  const pattern = new RegExp(`\\s${name}="[^"]*"`, "i");
+  const cleaned = attributes.replace(pattern, "");
+  return `${cleaned} ${name}="${escapeHtml(value)}"`;
+}
+
+/**
+ * Otimiza as imagens do conteúdo já filtrado: carregamento preguiçoso,
+ * decodificação assíncrona, srcset/sizes e dimensões. A primeira imagem
+ * da página recebe prioridade alta (provável LCP) e não é preguiçosa.
+ * Atributos de otimização são sempre recalculados, então repetir é seguro.
+ */
+export function optimizeImages(
+  html: string,
+  media: MediaInfo | undefined,
+  firstIsPriority: boolean
+): { html: string; usedPriority: boolean } {
+  let usedPriority = !firstIsPriority;
+  const result = html.replace(/<img\b((?:[^>"']|"[^"]*"|'[^']*')*?)\s*\/?>/gi, (_m, raw: string) => {
+    let attributes = raw
+      .replace(/\s(?:loading|decoding|fetchpriority|srcset|sizes)="[^"]*"/gi, "");
+    const src = /\ssrc="\/media\/([^"\/?#]+)"/i.exec(attributes)?.[1];
+    const info = src ? media?.[src] : undefined;
+    if (info) {
+      const hasWidth = /\swidth="/i.test(attributes);
+      const hasHeight = /\sheight="/i.test(attributes);
+      if (!hasWidth && !hasHeight && info.width > 0 && info.height > 0) {
+        attributes = setAttribute(attributes, "width", String(info.width));
+        attributes = setAttribute(attributes, "height", String(info.height));
+      }
+      if (info.variants.length > 0) {
+        const candidates = info.variants
+          .slice()
+          .sort((a, b) => a - b)
+          .map((w) => `${mediaVariantUrl(src!, w)} ${w}w`);
+        candidates.push(`/media/${src} ${info.width}w`);
+        const declared = /\swidth="(\d+)"/i.exec(attributes)?.[1];
+        const limit = Math.min(declared ? Number(declared) : 960, 960);
+        attributes = setAttribute(attributes, "srcset", candidates.join(", "));
+        attributes = setAttribute(attributes, "sizes", `(max-width: ${limit}px) 100vw, ${limit}px`);
+      }
+    }
+    attributes = setAttribute(attributes, "decoding", "async");
+    if (!usedPriority) {
+      usedPriority = true;
+      attributes = setAttribute(attributes, "fetchpriority", "high");
+    } else {
+      attributes = setAttribute(attributes, "loading", "lazy");
+    }
+    return `<img${attributes}>`;
+  });
+  return { html: result, usedPriority };
+}
 
 /**
  * Páginas antigas usavam h1 dentro do conteúdo (o h1 agora é só o título
@@ -592,12 +773,27 @@ export function renderPageDocument(
   const heading = page.title.trim()
     ? `        <h1 class="pagina-titulo">${escapeHtml(page.title.trim())}</h1>\n`
     : "";
-  const content = sanitizeContent(demoteLegacyHeadings(page.content));
+  const cleanContent = sanitizeContent(demoteLegacyHeadings(page.content));
+  // O arquivo salvo guarda o conteúdo limpo; as otimizações são aplicadas ao publicar.
+  const optimizedContent = options.stored
+    ? { html: cleanContent, usedPriority: false }
+    : optimizeImages(cleanContent, options.media, true);
+  const linkPeople =
+    !options.stored && page.slug.startsWith("espetaculos/") && options.people;
+  const content = linkPeople
+    ? linkPeopleInTables(optimizedContent.html, options.people!)
+    : optimizedContent.html;
   const main = `      <article class="pagina-conteudo">
 ${heading}        <div class="page-content"><!--aeca-content-start-->${content}<!--aeca-content-end--></div>
       </article>`;
   const isShowsIndex = page.slug === SHOWS_INDEX_SLUG && !options.stored;
-  const listing = isShowsIndex ? renderShowsListing(options.pages, options.preview) : "";
+  const listing = isShowsIndex
+    ? optimizeImages(
+        renderShowsListing(options.pages, options.preview),
+        options.media,
+        !optimizedContent.usedPriority
+      ).html
+    : "";
   const mainWithListing = listing
     ? main.replace(
         "<!--aeca-content-end--></div>",
@@ -607,20 +803,33 @@ ${heading}        <div class="page-content"><!--aeca-content-start-->${content}<
   const hasImages = /<img[\s>]/i.test(content) || /<img[\s>]/i.test(listing);
   const enhancements =
     (hasImages ? `\n    ${PAGE_SCRIPT}` : "") +
+    (/data-card-grid|editor-card-grid/.test(content) ? `\n    ${CARDS_SCRIPT}` : "") +
     (isShowsIndex ? `\n    ${SHOWS_SCRIPT}` : "");
-  const firstParagraph = /<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(content)?.[1] ?? "";
-  const description = decodeHtmlEntities(firstParagraph.replace(/<[^>]*>/g, " "))
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 200);
+  const description = firstParagraphText(content).slice(0, 200);
+  const eventImage =
+    page.ogImage && OG_PATH.test(page.ogImage) ? page.ogImage : DEFAULT_OG_IMAGE;
+  const jsonLd = options.stored
+    ? null
+    : buildEventJsonLd(
+        { slug: page.slug, title: page.title.trim(), content: page.content },
+        {
+          origin: SITE_ORIGIN,
+          siteName: SITE_NAME,
+          image: SITE_ORIGIN + eventImage,
+          description,
+          pageUrl: pageUrl(page)
+        }
+      );
   return renderDocument({
     title: pageTitleTag(page.title),
     ogTitle: page.title.trim() || SITE_NAME,
     description,
-    body: renderChrome(mainWithListing) + enhancements,
+    jsonLd,
+    body: options.stored ? mainWithListing : renderChrome(mainWithListing) + enhancements,
     stylesheet: options.stylesheet,
     preview: options.preview,
-    page
+    page,
+    stored: options.stored
   });
 }
 
@@ -735,12 +944,14 @@ function renderNotFound(stylesheet: Stylesheet): string {
  */
 export function renderSite(
   allPages: PageRecord[],
-  stylesheet: Stylesheet
+  stylesheet: Stylesheet,
+  people: PersonLink[] = [],
+  media: MediaInfo = {}
 ): SiteFile[] {
   const pages = allPages.filter(
     (p) => p.published === true && isValidSlug(p.slug)
   );
-  const options: RenderOptions = { pages, stylesheet };
+  const options: RenderOptions = { pages, stylesheet, people, media };
   const files: SiteFile[] = pages.map((page) => ({
     file: pageFile(page.slug),
     html: renderPageDocument(page, options)
@@ -752,6 +963,13 @@ export function renderSite(
     });
   }
   files.push({ file: "404.html", html: renderNotFound(stylesheet) });
+  const entries: SitemapEntry[] = pages.map((page) => ({
+    path: pagePath(page.slug),
+    lastmod: page.updatedAt
+  }));
+  entries.push({ path: "/" });
+  files.push({ file: "sitemap.xml", html: renderSitemap(entries, SITE_ORIGIN) });
+  files.push({ file: "robots.txt", html: renderRobots(SITE_ORIGIN) });
   return files;
 }
 
@@ -768,6 +986,9 @@ export function resolveSiteFile(
     return files.find((f) => f.file === "index.html");
   }
   if (path === "404.html") return undefined;
+  if (path === "sitemap.xml" || path === "robots.txt") {
+    return files.find((f) => f.file === path);
+  }
   if (!path.endsWith(".html")) {
     const direct = files.find((f) => f.file === `${path}.html` && f.file !== "404.html");
     return direct ?? files.find((f) => f.file === `${path}/index.html`);

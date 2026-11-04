@@ -94,20 +94,36 @@
   font-weight: 700;
   text-align: center;
 }
+/* Texto com tamanho alterado: a altura da linha acompanha o tamanho escolhido */
+:is(.tiptap-content, .page-content) .editor-card p:has(span[style*="font-size"]) {
+  line-height: 1.25;
+}
+:is(.tiptap-content, .page-content) .editor-card p span[style*="font-size"] {
+  line-height: 1.4;
+}
 /* Grade de cartões */
+/* Grade de cartões. Não usa grid/flex: eles criam um bloco que fica estreito
+   ao lado da infobox flutuante durante toda a sua altura. Com inline-block as
+   linhas de cartões contornam a infobox e voltam à largura total depois dela. */
 :is(.tiptap-content, .page-content) .editor-card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  gap: 16px;
-  width: 100%;
-  margin: 24px 0;
+  display: block;
+  margin: 24px -16px 8px 0;
   box-sizing: border-box;
 }
 :is(.tiptap-content, .page-content) .editor-card-grid > .editor-card {
-  width: 100%;
+  display: inline-block;
+  vertical-align: top;
+  width: calc(25% - 16px);
   min-width: 0;
-  margin: 0;
+  min-height: 7.5rem;
+  margin: 0 16px 16px 0;
   box-sizing: border-box;
+}
+/* Cartões mais estreitos deixam 2 caber ao lado da infobox, sem sobrar espaço vazio */
+@media (max-width: 900px) {
+  :is(.tiptap-content, .page-content) .editor-card-grid > .editor-card {
+    width: calc(100% / 3 - 16px);
+  }
 }
 /* Imagens */
 :is(.tiptap-content, .page-content) img {
@@ -370,6 +386,23 @@
   font-size: 0.9rem;
   line-height: 1.5;
 }
+:is(.tiptap-content, .page-content) .editor-infobox :is(ul, ol) {
+  margin: 0 0 10px;
+  padding-left: 1.2em;
+}
+:is(.tiptap-content, .page-content) .editor-infobox :is(ul, ol) p {
+  margin: 0;
+}
+/* A altura da linha vem do texto com o tamanho escolhido, não do tamanho padrão do parágrafo */
+:is(.tiptap-content, .page-content) .editor-infobox :is(ul, ol) p:has(> span[style*="font-size"]) {
+  line-height: 1.25;
+}
+:is(.tiptap-content, .page-content) .editor-infobox :is(ul, ol) p > span[style*="font-size"] {
+  line-height: 1.4;
+}
+:is(.tiptap-content, .page-content) .editor-infobox li:has(span[style*="font-size"]) {
+  margin-bottom: 3px;
+}
 :is(.tiptap-content, .page-content) .editor-infobox p:last-child {
   margin-bottom: 0;
 }
@@ -387,7 +420,7 @@
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  margin: 20px 0;
+  margin: 0;
   overflow: hidden;
   border: 1px solid #cdbeb3;
   background: #fffdf9;
@@ -439,7 +472,7 @@
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  margin: 8px 0 0;
+  margin: 0;
   table-layout: fixed;
   border: 0;
   background: transparent;
@@ -481,18 +514,43 @@
   overflow-x: auto;
 }
 .page-content table {
-  display: block;
-  width: auto;
+  display: table;
+  width: 100%;
   overflow-x: auto;
 }
-.page-content table > tbody,
-.page-content table > thead {
+/* Sem largura definida, a tabela preenche o espaço ao lado de uma infobox
+   flutuante em vez de descer para baixo dela. */
+.page-content table:not([style^="width:"]):not([style*=" width:"]) {
+  display: block;
+  width: auto;
+}
+.page-content table:is([style^="width:"], [style*=" width:"]) {
+  width: auto !important;
+  max-width: 100%;
+}
+.page-content table:not([style^="width:"]):not([style*=" width:"]) > :is(tbody, thead) {
   display: table;
   width: 100%;
   table-layout: fixed;
 }
+/* Dentro da infobox a tabela sempre ocupa toda a largura da caixa */
+.page-content .editor-infobox table,
+.page-content .editor-infobox table:is([style^="width:"], [style*=" width:"]) {
+  display: table;
+  width: 100% !important;
+  max-width: 100%;
+}
+.tiptap-content .editor-infobox table {
+  width: 100% !important;
+}
 /* Telas menores */
 @media (max-width: 640px) {
+  :is(.tiptap-content, .page-content) .editor-infobox table :is(th, td) {
+    font-size: 14px;
+  }
+  :is(.tiptap-content, .page-content) .editor-infobox table :is(th, td):first-child:not(:last-child) {
+    width: 36%;
+  }
   :is(.tiptap-content, .page-content) .editor-infobox {
     float: none;
     width: 100%;
@@ -502,11 +560,29 @@
 }
 @media (max-width: 600px) {
   :is(.tiptap-content, .page-content) .editor-card-grid {
-    grid-template-columns: 1fr;
-    gap: 12px;
+    margin-right: 0;
   }
-  :is(.tiptap-content, .page-content) .editor-card { margin: 12px 0; }
+  :is(.tiptap-content, .page-content) .editor-card-grid > .editor-card {
+    width: 100%;
+    min-height: 0;
+    margin: 0 0 12px;
+  }
   :is(.tiptap-content, .page-content) a.editor-button {
     padding: 13px 22px;
   }
+}
+
+/* Vídeo incorporado (YouTube/Vimeo) */
+:is(.tiptap-content, .page-content) .editor-video {
+  clear: none;
+  max-width: 800px;
+  margin: 16px 0;
+  aspect-ratio: 16 / 9;
+  background: #000;
+}
+:is(.tiptap-content, .page-content) .editor-video iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
 }

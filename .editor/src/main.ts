@@ -45,7 +45,7 @@ import { openOgDialog, type OgSource } from "./og-dialog";
 import { fetchImageBlob, saveOgImage } from "./og-image";
 import { compressImage } from "./compress";
 import { FormattingMarks, toggleFormattingMarks } from "./extensions/formatting-marks";
-import { Callout, Card, CardGrid, Infobox, PhotoGallery } from "./extensions/blocks";
+import { Callout, Card, CardGrid, Infobox, PhotoGallery, Video } from "./extensions/blocks";
 import {
   ColoredTable,
   ColoredTableCell,
@@ -56,6 +56,9 @@ import {
 } from "./extensions/tables";
 import { EmptyPlaceholder, ParagraphClass } from "./extensions/editing";
 import { DEFAULT_FONT_POINTS, FONT_SIZES, FontSize } from "./extensions/font-size";
+import { SHOW_TEMPLATE_HTML } from "./show-template";
+import { toEmbedUrl } from "../../src/shared/video";
+import { openPeopleDialog } from "./people-dialog";
 import siteCss from "../../src/site/style.css?inline";
 import {
   demoteLegacyHeadings,
@@ -64,6 +67,8 @@ import {
   pageHref,
   renderPageDocument,
   slugify,
+  type MediaInfo,
+  type PersonLink,
   type PageRecord
 } from "../../src/shared/page-renderer";
 const app = getElement("#editor-app", HTMLDivElement);
@@ -80,6 +85,8 @@ const documentLocation = getElement("#document-location", HTMLElement);
 const documentKicker = getElement("#document-kicker", HTMLElement);
 const pageNoticeClose = getElement("#page-notice-close", HTMLButtonElement);
 const pageNewButton = getElement("#page-new", HTMLButtonElement);
+const pageNewShowButton = getElement("#page-new-show", HTMLButtonElement);
+const peopleListButton = getElement("#people-list", HTMLButtonElement);
 const pagePublished = getElement("#page-published", HTMLInputElement);
 const pageDeleteButton = getElement("#page-delete", HTMLButtonElement);
 const modeEditButton = getElement("#mode-edit", HTMLButtonElement);
@@ -533,6 +540,9 @@ editor = new Editor({
     StarterKit.configure({
       // O título da página já é o h1; "Título 1/2/3" usam h2/h3/h4.
       heading: { levels: [2, 3, 4] },
+      // Criar ou continuar uma lista mantém o tamanho da fonte e demais marcas.
+      bulletList: { keepMarks: true },
+      orderedList: { keepMarks: true },
       link: false,
       underline: false,
     }),
@@ -562,6 +572,7 @@ editor = new Editor({
     Card,
     CardGrid,
     PhotoGallery,
+    Video,
     Infobox,
     ActionButton,
     ParagraphClass,
@@ -1354,6 +1365,7 @@ insertMenu.innerHTML = `
       <button type="button" class="insert-menu-item" data-insert="media-library">Da biblioteca de imagens</button>
     </div>
   </div>
+  <button type="button" class="insert-menu-item" data-insert="video">Vídeo (YouTube ou Vimeo)</button>
   <button type="button" class="insert-menu-item" data-insert="table">Tabela</button>
   <div class="insert-menu-group">
     <button type="button" class="insert-menu-item has-submenu" data-submenu="elementos">
@@ -1766,6 +1778,48 @@ cardToolbar.querySelectorAll<HTMLButtonElement>("[data-card-action]").forEach((b
     updatePreview();
   });
 });
+async function insertVideo(): Promise<void> {
+  const restoreSelection = captureEditorSelection();
+  const result = await openModal<{ src: string; title: string }>(
+    "text-dialog",
+    `<form novalidate>
+      <h2>Inserir vídeo</h2>
+      <label for="video-url">Endereço do vídeo (YouTube ou Vimeo)</label>
+      <input id="video-url" type="url" placeholder="https://www.youtube.com/watch?v=..." />
+      <label for="video-title">Descrição do vídeo (para quem não enxerga a tela)</label>
+      <input id="video-title" type="text" placeholder="Ex.: Trailer do espetáculo" />
+      <p class="people-error" role="alert" hidden></p>
+      <div class="app-dialog-actions">
+        <button type="button" data-cancel>Cancelar</button>
+        <button type="submit" class="primary">Inserir</button>
+      </div>
+    </form>`,
+    (dialog, finish) => {
+      const url = dialog.querySelector<HTMLInputElement>("#video-url")!;
+      const title = dialog.querySelector<HTMLInputElement>("#video-title")!;
+      const error = dialog.querySelector<HTMLElement>(".people-error")!;
+      dialog.querySelector("[data-cancel]")!.addEventListener("click", () => finish(null));
+      dialog.querySelector("form")!.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const src = toEmbedUrl(url.value);
+        if (!src) {
+          error.textContent = "Use um link de vídeo do YouTube ou do Vimeo.";
+          error.hidden = false;
+          url.focus();
+          return;
+        }
+        finish({ src, title: title.value.trim() || "Vídeo" });
+      });
+    }
+  );
+  restoreSelection();
+  if (!result) return;
+  editor
+    .chain()
+    .focus()
+    .insertContent([{ type: "video", attrs: result }, { type: "paragraph" }])
+    .run();
+}
 insertMenu.querySelectorAll<HTMLButtonElement>("[data-insert]").forEach((button) => {
   button.addEventListener("click", () => {
     const action = button.dataset.insert;
@@ -1773,6 +1827,11 @@ insertMenu.querySelectorAll<HTMLButtonElement>("[data-insert]").forEach((button)
       case "action-button": {
         insertMenu.hidden = true;
         void editActionButton(null);
+        break;
+      }
+      case "video": {
+        insertMenu.hidden = true;
+        void insertVideo();
         break;
       }
       case "photo-gallery": {
@@ -2133,12 +2192,51 @@ async function chooseAndOpenPage(): Promise<void> {
     notify(error instanceof Error ? error.message : "Não foi possível carregar as páginas existentes.");
   }
 }
+// Novo documento já com a estrutura de uma página de espetáculo.
+async function createShowFromTemplate(): Promise<void> {
+  clearNotice();
+  if (!(await confirmDiscardChanges("Criar um novo espetáculo"))) return;
+  discardDraft();
+  startBlankDocument();
+  isLoadingPage = true;
+  editor.commands.setContent(SHOW_TEMPLATE_HTML, { emitUpdate: false });
+  isLoadingPage = false;
+  dirty = true;
+  saveStatus.textContent = "Modelo de espetáculo: preencha os campos entre [colchetes]";
+  updatePreview();
+  updateToolbar();
+  titleInput.focus();
+}
 async function createPage(): Promise<void> {
   clearNotice();
   if (!(await confirmDiscardChanges("Criar um novo documento"))) return;
   discardDraft();
   startBlankDocument();
   titleInput.focus();
+}
+// Dimensões e versões reduzidas das imagens (srcset); sem isso a página
+// ainda funciona, apenas sem essa otimização.
+let people: PersonLink[] = [];
+let peopleLoaded = false;
+async function refreshPeople(): Promise<void> {
+  try {
+    const response = await fetch("/api/people", { cache: "no-store" });
+    if (response.ok) {
+      people = (await response.json()).people ?? [];
+      peopleLoaded = true;
+    }
+  } catch (error) {
+    console.error("Falha ao ler a lista de pessoas:", error);
+  }
+}
+let mediaInfo: MediaInfo = {};
+async function refreshMediaInfo(): Promise<void> {
+  try {
+    const response = await fetch("/api/media-info");
+    if (response.ok) mediaInfo = (await response.json()).media ?? {};
+  } catch (error) {
+    console.error("Falha ao ler as versões das imagens:", error);
+  }
 }
 // Documento HTML completo, gerado pelo mesmo renderer do site público.
 function buildDocumentHtml(
@@ -2161,7 +2259,8 @@ function buildDocumentHtml(
   return renderPageDocument(current, {
     pages: publishedPages,
     stylesheet: { href: "/src/site/style.css" },
-    stored: true
+    stored: true,
+    media: mediaInfo
   });
 }
 // Escolhe título, nome do arquivo e pasta. Devolve null se cancelado.
@@ -2249,21 +2348,26 @@ async function measureLibraryImages(html: string): Promise<Record<string, number
   return sizes;
 }
 // Revisão antes de publicar. Devolve false se a pessoa quiser voltar a editar.
-async function reviewBeforePublish(title: string): Promise<boolean> {
+async function reviewBeforePublish(title: string, slug: string): Promise<boolean> {
   for (let round = 0; round < 10; round++) {
     const html = editor.getHTML();
     const issues = reviewDocument({
       title,
       html,
       pageSlugs: pages.map((page) => page.slug),
-      imageSizes: await measureLibraryImages(html)
+      imageSizes: await measureLibraryImages(html),
+      slug,
+      people: peopleLoaded ? people.map((person) => person.name) : undefined
     });
     if (!issues.length) return true;
     const choice = await openReviewDialog(issues);
     if (choice === null) return false;
     if (choice === "publish") return true;
     if (choice === "describe-images") await describeImages();
-    else {
+    else if (choice === "edit-people") {
+      const names = issues.find((issue) => issue.fix === "edit-people")?.names ?? [];
+      if (await openPeopleDialog(names)) await refreshPeople();
+    } else {
       const heavy = issues.find((issue) => issue.fix === "optimize-images")?.images ?? [];
       await optimizeImages(heavy);
     }
@@ -2295,8 +2399,10 @@ async function publishPage(): Promise<void> {
     const location = await chooseDocumentLocation();
     if (!location) return;
     const { slug, title } = location;
-    if (!(await reviewBeforePublish(title))) return;
+    await refreshPeople();
+    if (!(await reviewBeforePublish(title, slug))) return;
     const content = editor.getHTML();
+    await refreshMediaInfo();
     const overwrite = slug === currentSlug;
     if (!overwrite && pages.some((page) => page.slug === slug)) {
       notify("Já existe uma página com esse endereço. Escolha outra pasta ou outro nome.");
@@ -2397,7 +2503,9 @@ function renderPreview(): void {
   previewFrame.srcdoc = renderPageDocument(current, {
     pages: publishedPages,
     stylesheet: { inline: siteCss },
-    preview: true
+    preview: true,
+    media: mediaInfo,
+    people
   });
   const address = current.slug === HOME_SLUG ? "/" : pageHref(current.slug);
   previewNote.textContent = current.published
@@ -2417,6 +2525,15 @@ function setMode(next: "edit" | "preview"): void {
 }
 pageOpenButton.addEventListener("click", () => void chooseAndOpenPage());
 pageNewButton.addEventListener("click", () => void createPage());
+pageNewShowButton.addEventListener("click", () => void createShowFromTemplate());
+peopleListButton.addEventListener("click", () => {
+  void openPeopleDialog().then(async (saved) => {
+    if (saved) {
+      await refreshPeople();
+      updatePreview();
+    }
+  });
+});
 pageDeleteButton.addEventListener("click", () => void deletePage());
 pagePublishButton.addEventListener("click", () => void publishPage());
 pagePublishQuickButton.addEventListener("click", () => void publishPage());
@@ -2494,6 +2611,8 @@ async function initialize(): Promise<void> {
   setEditingEnabled(false);
   try {
     await refreshPages();
+    void refreshMediaInfo();
+    void refreshPeople();
   } catch (error) {
     console.error("Falha ao listar as páginas:", error);
     saveStatus.textContent = "Erro ao carregar (o servidor do editor está ativo?)";

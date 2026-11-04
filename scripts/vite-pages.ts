@@ -7,14 +7,18 @@
  *   são emitidas.
  * - dev: serve as mesmas rotas, com ou sem ".html".
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import sharp from "sharp";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import {
   isValidSlug,
   parsePageDocument,
+  parsePeopleCsv,
+  MEDIA_VARIANT_WIDTHS,
   renderSite,
+  type MediaInfo,
   resolveSiteFile,
   type PageRecord
 } from "../src/shared/page-renderer.ts";
@@ -120,6 +124,56 @@ export function loadPages(): PageRecord[] {
   return pages.sort((a, b) => a.slug.localeCompare(b.slug));
 }
 
+// Dimensões e versões reduzidas (public/media/w/<largura>) usadas no srcset.
+const mediaCache = new Map<string, { mtime: number; info: MediaInfo[string] }>();
+async function loadMedia(): Promise<MediaInfo> {
+  const directory = join(PROJECT_ROOT, "public/media");
+  const result: MediaInfo = {};
+  let names: string[] = [];
+  try {
+    names = readdirSync(directory);
+  } catch (error) {
+    if (isMissingFile(error)) return result;
+    throw error;
+  }
+  for (const name of names) {
+    if (!/\.(jpe?g|png|webp)$/i.test(name)) continue;
+    const mtime = statSync(join(directory, name)).mtimeMs;
+    const cached = mediaCache.get(name);
+    if (cached?.mtime === mtime) {
+      result[name] = cached.info;
+      continue;
+    }
+    try {
+      const { width = 0, height = 0 } = await sharp(join(directory, name)).metadata();
+      const variants = MEDIA_VARIANT_WIDTHS.filter((w) => {
+        try {
+          return statSync(join(directory, "w", String(w), name)).isFile();
+        } catch {
+          return false;
+        }
+      });
+      const info = { width, height, variants };
+      mediaCache.set(name, { mtime, info });
+      result[name] = info;
+    } catch {
+      // Imagem ilegível: fica sem otimização.
+    }
+  }
+  return result;
+}
+
+function loadPeople() {
+  try {
+    return parsePeopleCsv(
+      readFileSync(join(PROJECT_ROOT, "espetaculos/pessoas-links.csv"), "utf8")
+    );
+  } catch (error) {
+    if (isMissingFile(error)) return [];
+    throw error;
+  }
+}
+
 export function aecaPages(): Plugin {
   let base = "/";
   return {
@@ -128,20 +182,27 @@ export function aecaPages(): Plugin {
       base = config.base;
     },
     configureServer(server) {
-      server.middlewares.use((req, res, next) => {
+      server.middlewares.use(async (req, res, next) => {
         if (req.method !== "GET" && req.method !== "HEAD") return next();
         const pathname = decodeURIComponent((req.url ?? "/").split("?")[0]);
         if (pathname === "/editor.html" || pathname.startsWith("/@") || pathname.startsWith("/.editor/")) {
           return next();
         }
-        const files = renderSite(loadPages(), { href: "/src/site/style.css" });
+        const files = renderSite(loadPages(), { href: "/src/site/style.css" }, loadPeople(), await loadMedia());
         const file = resolveSiteFile(files, pathname);
         if (!file) return next();
-        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.setHeader(
+          "Content-Type",
+          file.file.endsWith(".xml")
+            ? "application/xml; charset=utf-8"
+            : file.file.endsWith(".txt")
+              ? "text/plain; charset=utf-8"
+              : "text/html; charset=utf-8"
+        );
         res.end(file.html);
       });
     },
-    generateBundle(_, bundle) {
+    async generateBundle(_, bundle) {
       const css = Object.values(bundle).find(
         (item) => item.type === "asset" && item.fileName.endsWith(".css")
       );
@@ -152,7 +213,7 @@ export function aecaPages(): Plugin {
       for (const [name, item] of Object.entries(bundle)) {
         if (item.type === "chunk") delete bundle[name];
       }
-      const files = renderSite(loadPages(), { href: `${base}${css.fileName}` });
+      const files = renderSite(loadPages(), { href: `${base}${css.fileName}` }, loadPeople(), await loadMedia());
       for (const file of files) {
         this.emitFile({ type: "asset", fileName: file.file, source: file.html });
       }

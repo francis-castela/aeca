@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   isValidSlug,
+  linkPeopleInTables,
+  optimizeImages,
+  parsePeopleCsv,
   demoteLegacyHeadings,
   parsePageDocument,
   renderPageDocument,
@@ -35,6 +38,14 @@ test("altura de linha da tabela é preservada, mas só em px", () => {
   assert.doesNotMatch(clean, /expression/);
 });
 
+test("larguras das colunas são preservadas ao sanitizar a tabela", () => {
+  const clean = sanitizeContent(
+    '<table style="width: 500px"><colgroup><col style="width: 120px"><col style="width: 380px"></colgroup><tbody><tr><td>a</td><td>b</td></tr></tbody></table>'
+  );
+  assert.match(clean, /<col style="width: 120px">/);
+  assert.match(clean, /<col style="width: 380px">/);
+});
+
 test("tamanho de letra em px é preservado; valores estranhos não", () => {
   const clean = sanitizeContent(
     '<p><span style="font-size: 19px">a</span><span style="font-size: 9999em">b</span></p>'
@@ -66,7 +77,8 @@ test("cabeçalho e rodapé aparecem em todas as páginas, inclusive 404 e home",
   assert.ok(files.some((f) => f.file === "404.html"));
   assert.ok(files.some((f) => f.file === "index.html"));
   assert.ok(!files.some((f) => f.file === "b.html"));
-  for (const file of files) {
+  assert.ok(files.some((f) => f.file === "sitemap.xml") && files.some((f) => f.file === "robots.txt"));
+  for (const file of files.filter((f) => f.file.endsWith(".html"))) {
     assert.match(file.html, /<header class="cabecalho"/, file.file);
     assert.match(file.html, /<footer class="rodape"/, file.file);
     assert.match(file.html, /CNPJ: 06\.128\.106\/0001-51/, file.file);
@@ -92,4 +104,37 @@ test("o carrossel só é incluído quando há imagens", () => {
   );
   assert.ok(!without.includes("lightbox"));
   assert.ok(withImage.toLowerCase().includes("lightbox"));
+});
+
+test("imagens ganham lazy loading, srcset e prioridade na primeira", () => {
+  const media = { "a.webp": { width: 1000, height: 500, variants: [480, 800] } };
+  const html = '<img src="/media/a.webp" alt="x" loading="eager"><img src="/media/b.png" alt="y">';
+  const { html: out } = optimizeImages(html, media, true);
+  const [first, second] = out.split("<img").slice(1);
+  assert.match(first, /fetchpriority="high"/);
+  assert.doesNotMatch(first, /loading=/);
+  assert.match(first, /srcset="\/media\/w\/480\/a\.webp 480w, \/media\/w\/800\/a\.webp 800w, \/media\/a\.webp 1000w"/);
+  assert.match(second, /loading="lazy"/);
+  assert.equal(optimizeImages(out, media, true).html, out);
+});
+
+test("nomes da lista viram links só dentro de tabelas", () => {
+  const people = parsePeopleCsv("nome,link\nAna Ruas ,https://i.com/a\nAna Ruas Silva,https://i.com/b\n");
+  const html = '<p>Ana Ruas</p><table><tr><td><p>Ana Ruas Silva</p></td><td><a href="x">Ana Ruas</a></td></tr></table>';
+  const out = linkPeopleInTables(html, people);
+  assert.match(out, /<p>Ana Ruas<\/p>/);
+  assert.match(out, /<a href="https:\/\/i\.com\/b"[^>]*>Ana Ruas Silva<\/a>/);
+  assert.match(out, /<a href="x">Ana Ruas<\/a>/);
+  assert.equal(linkPeopleInTables(out, people), out);
+});
+
+test("arquivo salvo guarda só metadados e conteúdo, sem cabeçalho nem scripts", () => {
+  const page = { slug: "espetaculos/2026/x", title: "X", content: '<p>Oi</p><img src="/media/a.webp" alt="">', published: true };
+  const stored = renderPageDocument(page, { pages: [page], stylesheet: { href: "/s.css" }, stored: true });
+  assert.doesNotMatch(stored, /<header|<footer|<script|stylesheet|srcset/);
+  assert.equal(parsePageDocument(page.slug, stored)?.title, "X");
+  assert.match(parsePageDocument(page.slug, stored)?.content ?? "", /<p>Oi<\/p>/);
+  const full = renderPageDocument(page, { pages: [page], stylesheet: { href: "/s.css" }, media: { "a.webp": { width: 1000, height: 500, variants: [480] } } });
+  assert.match(full, /<header/);
+  assert.match(full, /srcset=/);
 });

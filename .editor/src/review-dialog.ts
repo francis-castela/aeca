@@ -2,11 +2,12 @@ import { openModal } from "./dialogs";
 import { escapeHtml } from "./util";
 import type { ReviewIssue } from "./review";
 
-export type ReviewChoice = "publish" | "optimize-images" | "describe-images";
+export type ReviewChoice = "publish" | "optimize-images" | "describe-images" | "edit-people";
 
 const FIX_LABELS: Record<NonNullable<ReviewIssue["fix"]>, string> = {
   "optimize-images": "Otimizar fotos",
-  "describe-images": "Descrever fotos"
+  "describe-images": "Descrever fotos",
+  "edit-people": "Adicionar à lista"
 };
 
 /** Mostra os problemas encontrados. Devolve `null` quando a pessoa volta para corrigir. */

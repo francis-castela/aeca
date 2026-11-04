@@ -2,7 +2,7 @@ import { Extension, mergeAttributes } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { TableMap } from "@tiptap/pm/tables";
-import { Table } from "@tiptap/extension-table";
+import { createColGroup, Table } from "@tiptap/extension-table";
 import TableRow from "@tiptap/extension-table-row";
 import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
@@ -29,19 +29,100 @@ export const ColoredTable = Table.extend({
       }
     };
   },
-  renderHTML({ HTMLAttributes }) {
+  renderHTML({ node, HTMLAttributes }) {
+    const { colgroup, tableWidth, tableMinWidth } = createColGroup(
+      node,
+      this.options.cellMinWidth
+    );
     return [
       "table",
       mergeAttributes(HTMLAttributes, {
+        style: HTMLAttributes.style ||
+          (tableWidth ? `width: ${tableWidth}` : `min-width: ${tableMinWidth}`),
         "data-header-background":
           HTMLAttributes["data-header-background"] || "#eee4da",
         "data-body-background":
           HTMLAttributes["data-body-background"] || "#fffdf9"
       }),
+      colgroup,
       ["tbody", 0]
     ];
   }
 });
+
+function parseColumnWidth(element: HTMLElement): number[] | null {
+  const ownWidth = element.getAttribute("colwidth");
+  if (ownWidth && /^\d+(,\d+)*$/.test(ownWidth)) {
+    return ownWidth.split(",").map(Number);
+  }
+
+  const row = element.parentElement;
+  const table = element.closest("table");
+  if (!row || !table) return null;
+  const cells = Array.from(row.children) as HTMLTableCellElement[];
+  const index = cells.indexOf(element as HTMLTableCellElement);
+  if (index < 0) return null;
+  const columnIndex = cells
+    .slice(0, index)
+    .reduce((count, cell) => count + cell.colSpan, 0);
+  const span = (element as HTMLTableCellElement).colSpan;
+  const columns = Array.from(
+    table.querySelectorAll(":scope > colgroup > col")
+  ).slice(columnIndex, columnIndex + span) as HTMLTableColElement[];
+  const widths = columns.map((column) =>
+    Number.parseInt(
+      column.getAttribute("width") || column.style.width || "",
+      10
+    )
+  );
+  if (
+    widths.length === span &&
+    widths.every((width) => Number.isFinite(width) && width > 0)
+  ) {
+    return widths;
+  }
+  const width = columns[0]?.getAttribute("width") ||
+    columns[0]?.style.width ||
+    "";
+  const parsedWidth = Number.parseInt(width, 10);
+  return Number.isFinite(parsedWidth) && parsedWidth > 0
+    ? [parsedWidth]
+    : null;
+}
+
+function findTablePosition(
+  view: EditorView,
+  table: HTMLTableElement,
+  cell: HTMLTableCellElement
+): number {
+  let position = -1;
+  view.state.doc.descendants((node, pos) => {
+    if (node.type.name !== "table") return true;
+    const nodeDom = view.nodeDOM(pos);
+    if (
+      nodeDom === table ||
+      (nodeDom instanceof Node && nodeDom.contains(table))
+    ) {
+      position = pos;
+      return false;
+    }
+    return true;
+  });
+  if (position >= 0) return position;
+
+  try {
+    const resolved = view.state.doc.resolve(view.posAtDOM(cell, 0));
+    for (let depth = resolved.depth; depth > 0; depth--) {
+      if (resolved.node(depth).type.name === "table") {
+        return resolved.before(depth);
+      }
+    }
+  } catch (error) {
+    console.error("Não foi possível localizar a tabela redimensionada:", error);
+  }
+  console.error("Não foi possível localizar a tabela redimensionada no documento.");
+  return -1;
+}
 
 export const InfoboxTableResize = Extension.create({
   name: "infoboxTableResize",
@@ -177,14 +258,7 @@ export const InfoboxTableResize = Extension.create({
                   if (finalWidths[columnCount - 1] < minimum) {
                     return;
                   }
-                  let tablePosition = -1;
-                  view.state.doc.descendants((node, pos) => {
-                    if (node.type.name === "table" && view.nodeDOM(pos) === table) {
-                      tablePosition = pos;
-                      return false;
-                    }
-                    return true;
-                  });
+                  const tablePosition = findTablePosition(view, table, cell);
                   if (tablePosition < 0) return;
                   const tableNode = view.state.doc.nodeAt(tablePosition);
                   if (!tableNode) return;
@@ -326,17 +400,7 @@ export const InfoboxTableResize = Extension.create({
                     )
                   )
                 );
-                let tablePosition = -1;
-                view.state.doc.descendants((node, pos) => {
-                  if (
-                    node.type.name === "table" &&
-                    view.nodeDOM(pos) === table
-                  ) {
-                    tablePosition = pos;
-                    return false;
-                  }
-                  return true;
-                });
+                const tablePosition = findTablePosition(view, table, cell);
                 if (tablePosition < 0) return;
                 const tableNode = view.state.doc.nodeAt(tablePosition);
                 if (!tableNode) return;
@@ -516,6 +580,10 @@ export const ColoredTableCell = TableCell.extend({
   addAttributes() {
     return {
       ...this.parent?.(),
+      colwidth: {
+        default: null,
+        parseHTML: parseColumnWidth
+      },
       backgroundColor: {
         default: null,
         parseHTML: (element) =>
@@ -538,6 +606,10 @@ export const ColoredTableHeader = TableHeader.extend({
   addAttributes() {
     return {
       ...this.parent?.(),
+      colwidth: {
+        default: null,
+        parseHTML: parseColumnWidth
+      },
       backgroundColor: {
         default: null,
         parseHTML: (element) =>

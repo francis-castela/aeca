@@ -139,3 +139,11 @@
   outline: none;
 }
 
+
+/* No editor o vídeo é selecionado como um bloco, sem tocar no player */
+.tiptap-content .editor-video iframe {
+  pointer-events: none;
+}
+.tiptap-content .editor-video.ProseMirror-selectednode {
+  outline: 3px solid #7D2630;
+}

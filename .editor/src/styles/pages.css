@@ -462,3 +462,44 @@
   color: var(--color-secondary);
   font-size: 12px;
 }
+
+/* Lista de pessoas */
+.people-dialog {
+  width: min(720px, 94vw);
+}
+.people-dialog [data-search] {
+  width: 100%;
+  margin-bottom: 8px;
+  box-sizing: border-box;
+}
+.people-scroll {
+  max-height: 50vh;
+  overflow: auto;
+  border: 1px solid #dfcfc4;
+}
+.people-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.people-table th {
+  position: sticky;
+  top: 0;
+  padding: 6px 8px;
+  background: #eee4da;
+  text-align: left;
+}
+.people-table td {
+  padding: 3px 6px;
+}
+.people-table input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.people-table tr[data-fresh="true"] input[data-field="url"] {
+  border-color: #7D2630;
+}
+.people-error {
+  margin: 8px 0 0;
+  color: #7D2630;
+  font-weight: 700;
+}

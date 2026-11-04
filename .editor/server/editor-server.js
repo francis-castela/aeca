@@ -12,6 +12,7 @@ import {
   rmdir
 } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import sharp from "sharp";
 import { resolve, dirname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 const HOST = "127.0.0.1";
@@ -29,12 +30,116 @@ const SYSTEM_ROOT_DIRECTORIES = new Set([
   "src",
   ".editor"
 ]);
+const VARIANT_WIDTHS = [480, 800, 1200];
 const IMAGE_TYPES = {
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/webp": "webp",
   "image/gif": "gif"
 };
+
+// Versões reduzidas ficam em public/media/w/<largura>/<arquivo> e são
+// recriadas quando faltam, então repetir é seguro. GIFs não são reduzidos
+// para não perder a animação.
+async function ensureMediaVariants(filename) {
+  const source = resolve(MEDIA_DIRECTORY, filename);
+  const metadata = await sharp(source).metadata();
+  const info = {
+    width: metadata.width ?? 0,
+    height: metadata.height ?? 0,
+    variants: []
+  };
+  if (!info.width || filename.toLowerCase().endsWith(".gif")) return info;
+  for (const width of VARIANT_WIDTHS) {
+    if (width >= info.width) continue;
+    const directory = resolve(MEDIA_DIRECTORY, "w", String(width));
+    const target = resolve(directory, filename);
+    try {
+      await stat(target);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      await mkdir(directory, { recursive: true });
+      await sharp(source)
+        .rotate()
+        .resize({ width, withoutEnlargement: true })
+        .toFile(target);
+    }
+    info.variants.push(width);
+  }
+  return info;
+}
+
+async function removeMediaVariants(filename) {
+  for (const width of VARIANT_WIDTHS) {
+    await unlink(resolve(MEDIA_DIRECTORY, "w", String(width), filename)).catch(
+      () => {}
+    );
+  }
+}
+
+async function renameMediaVariants(oldFilename, newFilename) {
+  for (const width of VARIANT_WIDTHS) {
+    const directory = resolve(MEDIA_DIRECTORY, "w", String(width));
+    await rename(
+      resolve(directory, oldFilename),
+      resolve(directory, newFilename)
+    ).catch(() => {});
+  }
+}
+
+// ---------------------------------------------------------------------
+// Lista de pessoas (nome,link): vira link nas tabelas das páginas de espetáculos.
+const PEOPLE_FILE = resolve(PROJECT_ROOT, "espetaculos/pessoas-links.csv");
+
+function normalizeName(name) {
+  return name.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function parsePeopleCsv(text) {
+  const people = [];
+  for (const line of text.replace(/^\uFEFF/, "").split(/\r?\n/).slice(1)) {
+    const cut = line.lastIndexOf(",");
+    if (cut < 0) continue;
+    const name = line.slice(0, cut).trim().replace(/^"|"$/g, "").trim();
+    const url = line.slice(cut + 1).trim();
+    if (name && url) people.push({ name, url });
+  }
+  return people;
+}
+
+function serializePeopleCsv(people) {
+  const rows = people.map(({ name, url }) =>
+    `${/[",]/.test(name) ? `"${name.replace(/"/g, "")}"` : name},${url}`
+  );
+  return `nome,link\n${rows.join("\n")}\n`;
+}
+
+// Devolve { people } limpa ou { error } em português.
+function validatePeople(value) {
+  if (!Array.isArray(value) || value.length > 3000) {
+    return { error: "Lista de pessoas inválida." };
+  }
+  const seen = new Map();
+  const people = [];
+  for (const item of value) {
+    const name = typeof item?.name === "string" ? item.name.trim().replace(/\s+/g, " ") : "";
+    const url = typeof item?.url === "string" ? item.url.trim() : "";
+    if (!name || name.length > 120 || /[\r\n]/.test(name)) {
+      return { error: "Há um nome vazio ou longo demais." };
+    }
+    if (!/^https?:\/\/[^\s"'<>]+$/i.test(url) || url.length > 500) {
+      return { error: `O link de “${name}” precisa começar com http:// ou https://.` };
+    }
+    const key = normalizeName(name);
+    if (seen.has(key)) {
+      return { error: `“${name}” aparece mais de uma vez na lista.` };
+    }
+    seen.set(key, true);
+    people.push({ name, url });
+  }
+  people.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  return { people };
+}
 
 // ---------------------------------------------------------------------
 // Páginas: <raiz>/<slug>.html. Lê JSONs antigos para migração compatível.
@@ -504,14 +609,75 @@ const server = createServer(async (req, res) => {
         return;
       }
       await mkdir(MEDIA_DIRECTORY, { recursive: true });
-      const filename = `${randomUUID()}.${extension}`;
-      await writeFile(resolve(MEDIA_DIRECTORY, filename), buffer, {
+      // JPG e PNG viram WebP (mais leve) quando o resultado realmente é menor.
+      // GIF e WebP ficam como estão para não perder animação nem qualidade.
+      let stored = buffer;
+      let storedExtension = extension;
+      if (extension === "jpg" || extension === "png") {
+        try {
+          const webp = await sharp(buffer).rotate().webp({ quality: 82 }).toBuffer();
+          if (webp.length < buffer.length) {
+            stored = webp;
+            storedExtension = "webp";
+          }
+        } catch {
+          // Mantém o arquivo original se a conversão falhar.
+        }
+      }
+      const filename = `${randomUUID()}.${storedExtension}`;
+      await writeFile(resolve(MEDIA_DIRECTORY, filename), stored, {
         flag: "wx"
       });
+      await ensureMediaVariants(filename).catch(() => {});
       sendJson(res, 201, {
         success: true,
         url: `/media/${filename}`
       });
+      return;
+    }
+    if (req.url === "/api/people" && req.method === "GET") {
+      let text = "";
+      try {
+        text = await readFile(PEOPLE_FILE, "utf8");
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
+      sendJson(res, 200, { people: parsePeopleCsv(text) });
+      return;
+    }
+    if (req.url === "/api/people" && req.method === "PUT") {
+      let data;
+      try {
+        data = JSON.parse(await readRequestBody(req));
+      } catch {
+        sendJson(res, 400, { error: "Dados da lista inválidos." });
+        return;
+      }
+      const result = validatePeople(data?.people);
+      if (result.error) {
+        sendJson(res, 400, { error: result.error });
+        return;
+      }
+      await mkdir(dirname(PEOPLE_FILE), { recursive: true });
+      const temporary = `${PEOPLE_FILE}.${randomUUID()}.tmp`;
+      await writeFile(temporary, serializePeopleCsv(result.people), "utf8");
+      await rename(temporary, PEOPLE_FILE);
+      sendJson(res, 200, { success: true, people: result.people });
+      return;
+    }
+    if (req.url === "/api/media-info" && req.method === "GET") {
+      await mkdir(MEDIA_DIRECTORY, { recursive: true });
+      const info = {};
+      for (const filename of await readdir(MEDIA_DIRECTORY)) {
+        if (!/\.(jpg|jpeg|png|webp|gif)$/i.test(filename)) continue;
+        if (!(await stat(resolve(MEDIA_DIRECTORY, filename))).isFile()) continue;
+        try {
+          info[filename] = await ensureMediaVariants(filename);
+        } catch {
+          // Imagem ilegível: fica sem otimização, mas a página continua válida.
+        }
+      }
+      sendJson(res, 200, { media: info });
       return;
     }
     if (req.url === "/api/og-images" && req.method === "POST") {
@@ -584,6 +750,7 @@ const server = createServer(async (req, res) => {
       }
       try {
         await unlink(resolve(MEDIA_DIRECTORY, filename));
+        await removeMediaVariants(filename);
         sendJson(res, 200, { success: true });
       } catch (error) {
         if (error.code === "ENOENT") {
@@ -681,11 +848,18 @@ const server = createServer(async (req, res) => {
       const updatedSlugs = [];
       try {
         await rename(oldPath, newPath);
+        await renameMediaVariants(oldFilename, newFilename);
         for (const page of affected) {
           if (
             await updateStoredPageContent(
               page.slug,
-              (url) => (url === oldUrl ? newUrl : url)
+              (url) =>
+                url === oldUrl
+                  ? newUrl
+                  : url.replace(
+                      new RegExp(`^(/media/w/\\d+/)${oldFilename.replace(/[.]/g, "\\.")}$`),
+                      `$1${newFilename}`
+                    )
             )
           ) {
             updatedSlugs.push(page.slug);

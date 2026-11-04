@@ -110,3 +110,42 @@ export const Infobox = Node.create({
     ];
   }
 });
+
+export const Video = Node.create({
+  name: "video",
+  group: "block",
+  atom: true,
+  selectable: true,
+  draggable: true,
+  addAttributes() {
+    return { src: { default: "" }, title: { default: "Vídeo" } };
+  },
+  parseHTML() {
+    return [
+      {
+        tag: 'div[data-video="true"]',
+        getAttrs: (element) => {
+          const frame = (element as HTMLElement).querySelector("iframe");
+          return frame
+            ? { src: frame.getAttribute("src") ?? "", title: frame.getAttribute("title") || "Vídeo" }
+            : false;
+        }
+      }
+    ];
+  },
+  renderHTML({ node }) {
+    return [
+      "div",
+      { "data-video": "true", class: "editor-video" },
+      [
+        "iframe",
+        {
+          src: node.attrs.src,
+          title: node.attrs.title,
+          loading: "lazy",
+          allowfullscreen: "true"
+        }
+      ]
+    ];
+  }
+});
