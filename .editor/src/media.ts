@@ -1,6 +1,9 @@
 import type { Editor } from "@tiptap/core";
 import { confirmDialog } from "./dialogs";
 import { compressImage } from "./compress";
+import { IMAGE_TYPES, imageMimeType } from "./image-type";
+
+export { IMAGE_TYPES } from "./image-type";
 
 type MediaItem = { name: string; url: string };
 
@@ -126,7 +129,7 @@ mediaPreviewDialog
       mediaDialog.close();
       return;
     }
-    getHooks()
+    const inserted = getHooks()
       .getEditor()
       .chain()
       .focus()
@@ -135,6 +138,10 @@ mediaPreviewDialog
         alt: selectedPreviewItem.name
       })
       .run();
+    if (!inserted) {
+      mediaPreviewInfo.textContent = "Não foi possível inserir a imagem neste lugar. Feche a biblioteca e escolha outro lugar no documento.";
+      return;
+    }
     mediaPreviewDialog.close();
     mediaDialog.close();
     getHooks().afterInsert();
@@ -282,7 +289,7 @@ mediaDialog
   .addEventListener("click", () => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = "image/jpeg,image/png,image/webp,image/gif";
+    input.accept = IMAGE_TYPES.join(",");
     input.addEventListener("change", async () => {
       const file = input.files?.[0];
       if (!file) return;
@@ -442,37 +449,16 @@ export async function openMediaLibrary(): Promise<void> {
   }
 }
 
-export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-async function imageMimeType(file: File): Promise<string> {
-  if (IMAGE_TYPES.includes(file.type)) return file.type;
-  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return "image/jpeg";
-  }
-  if (
-    bytes.length >= 8 &&
-    [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every(
-      (byte, index) => bytes[index] === byte
-    )
-  ) {
-    return "image/png";
-  }
-  const signature = new TextDecoder().decode(bytes);
-  if (signature.startsWith("GIF87a") || signature.startsWith("GIF89a")) {
-    return "image/gif";
-  }
-  if (signature.slice(0, 4) === "RIFF" && signature.slice(8, 12) === "WEBP") {
-    return "image/webp";
-  }
-  throw new Error(`“${file.name}”: selecione uma imagem JPG, PNG, WebP ou GIF.`);
-}
 export async function uploadImageFile(original: File): Promise<string> {
   if (original.size > 40 * 1024 * 1024) {
     throw new Error(`“${original.name}”: a imagem é grande demais (máximo 40 MB).`);
   }
-  await imageMimeType(original);
-  const shrunk = await compressImage(original, original.name);
-  const file = shrunk.changed ? new File([shrunk.blob], shrunk.name, { type: shrunk.blob.type }) : original;
+  const originalType = await imageMimeType(original);
+  const typed = original.type === originalType
+    ? original
+    : new File([original], original.name, { type: originalType });
+  const shrunk = await compressImage(typed, typed.name);
+  const file = shrunk.changed ? new File([shrunk.blob], shrunk.name, { type: shrunk.blob.type }) : typed;
   if (file.size > 8 * 1024 * 1024) {
     throw new Error(`“${file.name}”: a imagem deve ter no máximo 8 MB.`);
   }
@@ -489,14 +475,36 @@ export async function uploadImageFile(original: File): Promise<string> {
     reader.onerror = () => reject(new Error("Erro ao ler o arquivo."));
     reader.readAsDataURL(file);
   });
-  const response = await fetch("/api/media", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ type, data: base64 })
-  });
-  const result = await response.json();
-  if (!response.ok || typeof result.url !== "string") {
-    throw new Error(result.error || "Falha ao enviar a imagem.");
+  let response: Response;
+  try {
+    response = await fetch("/api/media", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type, data: base64 })
+    });
+  } catch (error) {
+    console.error("Erro de conexão ao enviar imagem:", error);
+    throw new Error("Não foi possível conectar ao editor para enviar a imagem. Verifique se o editor continua aberto e tente novamente.");
   }
-  return result.url;
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.includes("application/json")) {
+    throw new Error(`O editor não respondeu corretamente ao envio da imagem (código ${response.status}). Reinicie o editor e tente novamente.`);
+  }
+  let result: unknown;
+  try {
+    result = await response.json();
+  } catch (error) {
+    console.error("Resposta inválida ao enviar imagem:", error);
+    throw new Error("O editor retornou uma resposta inválida ao enviar a imagem. Reinicie o editor e tente novamente.");
+  }
+  if (!result || typeof result !== "object") {
+    throw new Error("O editor retornou uma resposta inválida ao enviar a imagem. Reinicie o editor e tente novamente.");
+  }
+  const data = result as { url?: unknown; error?: unknown };
+  if (!response.ok || typeof data.url !== "string" || !data.url) {
+    throw new Error(typeof data.error === "string" && data.error
+      ? data.error
+      : `Falha ao enviar a imagem (código ${response.status}).`);
+  }
+  return data.url;
 }

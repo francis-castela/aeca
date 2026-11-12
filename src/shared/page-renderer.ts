@@ -350,7 +350,8 @@ const PAGE_SCRIPT = `<script>
 (function () {
   var root = document.querySelector(".page-content");
   if (!root) return;
-  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var motion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
+  function reducedMotion() { return motion && motion.matches; }
   var justDragged = false;
 
   function setupCarousel(gallery) {
@@ -379,11 +380,16 @@ const PAGE_SCRIPT = `<script>
     var dots = document.createElement("div");
     dots.className = "carousel-dots";
     var dotButtons = [];
+    var targetIndex = null, settleTimer;
     function width() { return gallery.clientWidth || 1; }
     function current() { return Math.max(0, Math.min(slides.length - 1, Math.round(gallery.scrollLeft / width()))); }
     function go(index) {
       index = Math.max(0, Math.min(slides.length - 1, index));
-      gallery.scrollTo({ left: index * width(), behavior: reduce ? "auto" : "smooth" });
+      targetIndex = index;
+      gallery.scrollTo({ left: index * width(), behavior: reducedMotion() ? "instant" : "smooth" });
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(function () { targetIndex = null; sync(); }, 180);
+      sync();
     }
     function sync() {
       var active = current();
@@ -391,8 +397,15 @@ const PAGE_SCRIPT = `<script>
         dotButtons[i].setAttribute("aria-current", i === active ? "true" : "false");
       }
       count.textContent = (active + 1) + "/" + slides.length;
-      previous.disabled = active === 0;
-      next.disabled = active === slides.length - 1;
+      var destination = targetIndex === null ? active : targetIndex;
+      previous.disabled = destination === 0;
+      next.disabled = destination === slides.length - 1;
+    }
+    function destination() { return targetIndex === null ? current() : targetIndex; }
+    function onScroll() {
+      sync();
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(function () { targetIndex = null; sync(); }, 180);
     }
     for (var i = 0; i < slides.length; i++) {
       (function (index) {
@@ -402,19 +415,22 @@ const PAGE_SCRIPT = `<script>
         dotButtons.push(dot);
       })(i);
     }
-    previous.addEventListener("click", function () { go(current() - 1); });
-    next.addEventListener("click", function () { go(current() + 1); });
-    gallery.addEventListener("scroll", sync);
+    previous.addEventListener("click", function () { go(destination() - 1); });
+    next.addEventListener("click", function () { go(destination() + 1); });
+    gallery.addEventListener("scroll", onScroll, { passive: true });
     gallery.addEventListener("keydown", function (event) {
-      if (event.key === "ArrowLeft") { event.preventDefault(); go(current() - 1); }
-      if (event.key === "ArrowRight") { event.preventDefault(); go(current() + 1); }
+      if (event.key === "ArrowLeft") { event.preventDefault(); go(destination() - 1); }
+      if (event.key === "ArrowRight") { event.preventDefault(); go(destination() + 1); }
     });
+    gallery.addEventListener("touchstart", function () { targetIndex = null; }, { passive: true });
+    gallery.addEventListener("wheel", function () { targetIndex = null; }, { passive: true });
     window.addEventListener("resize", sync);
 
     // Arrastar com o mouse (no toque a rolagem nativa já funciona)
     var startX = 0, startLeft = 0, down = false, moved = false;
     gallery.addEventListener("pointerdown", function (event) {
       if (event.pointerType !== "mouse" || event.button !== 0) return;
+      targetIndex = null;
       down = true; moved = false; startX = event.clientX; startLeft = gallery.scrollLeft;
     });
     window.addEventListener("pointermove", function (event) {
@@ -501,7 +517,7 @@ const PAGE_SCRIPT = `<script>
       overlay.classList.remove("is-open");
       clone.style.objectFit = getComputedStyle(source).objectFit;
       place(clone, back);
-      if (reduce) finish(); else setTimeout(finish, 260);
+      if (reducedMotion()) finish(); else setTimeout(finish, 310);
     }
     function onKey(event) { if (event.key === "Escape") shut(); }
     function onResize() { if (!closing) place(clone, fit(clone)); }
@@ -777,8 +793,11 @@ export function renderPageDocument(
   page: PageRecord,
   options: RenderOptions
 ): string {
+  const year = !options.stored
+    ? /^espetaculos\/(\d{4})\/.+/.exec(page.slug)?.[1]
+    : undefined;
   const heading = page.title.trim()
-    ? `        <h1 class="pagina-titulo">${escapeHtml(page.title.trim())}</h1>\n`
+    ? `${year ? `        <p class="pagina-ano">${year}</p>\n` : ""}        <h1 class="pagina-titulo">${escapeHtml(page.title.trim())}</h1>\n`
     : "";
   const cleanContent = sanitizeContent(demoteLegacyHeadings(page.content));
   // O arquivo salvo guarda o conteúdo limpo; as otimizações são aplicadas ao publicar.

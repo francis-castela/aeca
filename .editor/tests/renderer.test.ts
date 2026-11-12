@@ -70,6 +70,21 @@ test("página publicada vai e volta pelo HTML sem perder conteúdo", () => {
   assert.equal(back?.published, true);
 });
 
+test("ano da pasta aparece acima do título de espetáculos, sem alterar conteúdo ou arquivos salvos", () => {
+  const page = { slug: "espetaculos/2024/exemplo", title: "Exemplo", content: "<p>Texto manual</p>", published: true };
+  const options = { pages: [page], stylesheet };
+  const html = renderPageDocument(page, options);
+  assert.match(html, /<p class="pagina-ano">2024<\/p>\s*<h1 class="pagina-titulo">Exemplo<\/h1>/);
+  assert.equal(parsePageDocument(page.slug, html)?.content, page.content);
+  assert.match(renderPageDocument(page, { ...options, preview: true }), /<p class="pagina-ano">2024<\/p>/);
+  assert.doesNotMatch(renderPageDocument(page, { ...options, stored: true }), /pagina-ano/);
+  assert.match(renderPageDocument({ ...page, slug: "espetaculos/2026/exemplo" }, options), /<p class="pagina-ano">2026<\/p>/);
+  assert.match(renderPageDocument({ ...page, slug: "espetaculos/2024/subpasta/exemplo" }, options), /<p class="pagina-ano">2024<\/p>/);
+  for (const slug of ["espetaculos/index", "espetaculos/exemplo", "outros/2024/exemplo", "espetaculos/ano/exemplo"]) {
+    assert.doesNotMatch(renderPageDocument({ ...page, slug }, options), /class="pagina-ano"/, slug);
+  }
+});
+
 test("cabeçalho e rodapé aparecem em todas as páginas, inclusive 404 e home", () => {
   const page = { slug: "a", title: "A", content: "<p>x</p>", published: true };
   const draft = { slug: "b", title: "B", content: "", published: false };

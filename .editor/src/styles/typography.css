@@ -48,6 +48,31 @@
 .tiptap-content .editor-photo-gallery {
   cursor: default;
 }
+.tiptap-content .editor-card-grid > .editor-card {
+  position: relative;
+}
+.card-drag-handle {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  padding: 2px 6px;
+  color: #7d2630;
+  background: #fffdf9;
+  border: 1px solid #d9cbc3;
+  cursor: grab;
+  font-size: 18px;
+  line-height: 1;
+  user-select: none;
+}
+.card-drag-handle:active {
+  cursor: grabbing;
+}
+.tiptap-content .editor-card-grid > .card-drop-before {
+  box-shadow: inset 4px 0 #7d2630;
+}
+.tiptap-content .editor-card-grid > .card-drop-after {
+  box-shadow: inset -4px 0 #7d2630;
+}
 /* Galeria vazia */
 .tiptap-content .editor-photo-gallery > p {
   min-height: 90px;

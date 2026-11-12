@@ -50,8 +50,12 @@ navegador, para recuperar após fechar por engano). O arquivo guarda o título, 
   pasta, o **título** é o da página, o **resumo** é o primeiro parágrafo e o **cartaz** é a primeira imagem da infobox.
   A busca ignora acentos e maiúsculas e também procura nas tabelas (elenco e ficha técnica). Código em
   `src/shared/shows-listing.ts`; um espetáculo novo aparece depois de publicado.
+- **Ano acima do título:** páginas dentro de `espetaculos/AAAA/` exibem automaticamente o ano da pasta acima do
+  título, inclusive na prévia. O ano não altera o conteúdo editável e é atualizado se a página mudar de pasta.
 - **Metatags de compartilhamento:** toda página recebe `og:title`, `og:description` (primeiro parágrafo),
   `og:url`, `og:image` e `twitter:card`. `og:image` é sempre `http://aeca.com.br/...jpg` (veja o README do editor).
+- **Galerias e interações:** fotos podem ser navegadas por toque, arraste, setas, indicadores ou teclado e ampliadas;
+  efeitos de hover aparecem em dispositivos que os suportam e as animações respeitam a preferência de movimento reduzido.
 
 ## Arquitetura (fonte única da aparência)
 

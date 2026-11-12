@@ -46,6 +46,8 @@ import { fetchImageBlob, saveOgImage } from "./og-image";
 import { compressImage } from "./compress";
 import { FormattingMarks, toggleFormattingMarks } from "./extensions/formatting-marks";
 import { Callout, Card, CardGrid, Infobox, PhotoGallery, Video } from "./extensions/blocks";
+import { CardDrag, reorderChildren } from "./extensions/reorder";
+import { organizeGallery } from "./gallery-order";
 import {
   ColoredTable,
   ColoredTableCell,
@@ -272,6 +274,9 @@ galleryToolbar.innerHTML = `
   <button type="button" data-gallery-action="url" title="Adicionar foto por endereço (URL)">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg><span class="tool-label">Por URL</span>
   </button>
+  <button type="button" data-gallery-action="organize" title="Ver e organizar todas as fotos">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="7"/><rect x="14" y="4" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg><span class="tool-label">Organizar fotos</span>
+  </button>
   <button type="button" data-gallery-action="before" title="Mover a foto para trás">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg><span class="tool-label">Foto para trás</span>
   </button>
@@ -389,7 +394,7 @@ async function offerDraftRestore(): Promise<void> {
 }
 function scheduleSave(): void {
   if (isLoadingPage) return;
-  if (!currentSlug && !titleInput.value.trim() && !editor.getText().trim()) {
+  if (!currentSlug && !titleInput.value.trim() && editor.isEmpty) {
     // Só descarta o rascunho se a pessoa mesmo apagou tudo.
     if (dirty) clearDraft(localStorage, null);
     dirty = false;
@@ -571,6 +576,7 @@ editor = new Editor({
     Callout,
     Card,
     CardGrid,
+    CardDrag,
     PhotoGallery,
     Video,
     Infobox,
@@ -1463,18 +1469,22 @@ function insertGalleryImages(images: { src: string; alt: string }[]): void {
     attrs: { src, alt }
   }));
   const active = findActiveGallery();
+  let inserted: boolean;
   if (active) {
-    editor
+    inserted = editor
       .chain()
       .focus()
       .insertContentAt(active.pos + active.node.nodeSize - 1, nodes)
       .run();
   } else {
-    editor
+    inserted = editor
       .chain()
       .focus()
       .insertContent([{ type: "photoGallery", content: nodes }, { type: "paragraph" }])
       .run();
+  }
+  if (!inserted) {
+    throw new Error("As fotos foram enviadas à biblioteca, mas não puderam ser inseridas neste lugar do documento.");
   }
 }
 function captureEditorSelection(): () => void {
@@ -1494,6 +1504,7 @@ function pickGalleryPhotos(): void {
     const files = [...(input.files ?? [])];
     if (files.length === 0) return;
     const uploaded: { src: string; alt: string }[] = [];
+    const previousStatus = saveStatus.textContent;
     try {
       for (const [index, file] of files.entries()) {
         saveStatus.textContent = `Enviando foto ${index + 1} de ${files.length}...`;
@@ -1505,7 +1516,7 @@ function pickGalleryPhotos(): void {
         error instanceof Error ? error.message : "Não foi possível enviar as fotos."
       );
     }
-    saveStatus.textContent = "Salvando...";
+    saveStatus.textContent = dirty ? "Alterações ainda não publicadas" : previousStatus;
     if (uploaded.length > 0) {
       try {
         restoreSelection();
@@ -1513,8 +1524,8 @@ function pickGalleryPhotos(): void {
         updatePreview();
         updateToolbar();
       } catch (error) {
-        console.error("Falha ao restaurar a posição da galeria:", error);
-        notify("As fotos foram enviadas, mas não foi possível restaurar o cursor para inseri-las.");
+        console.error("Falha ao inserir as fotos da galeria:", error);
+        notify(error instanceof Error ? error.message : "As fotos foram enviadas, mas não foi possível inseri-las no documento.");
       }
     }
   });
@@ -1531,6 +1542,7 @@ function pickFromComputer(multiple: boolean): Promise<PickedImage[]> {
     input.addEventListener("change", async () => {
       const files = [...(input.files ?? [])];
       const uploaded: PickedImage[] = [];
+      const previousStatus = saveStatus.textContent;
       try {
         for (const [index, file] of files.entries()) {
           saveStatus.textContent = `Enviando imagem ${index + 1} de ${files.length}...`;
@@ -1541,9 +1553,7 @@ function pickFromComputer(multiple: boolean): Promise<PickedImage[]> {
           error instanceof Error ? error.message : "Não foi possível enviar a imagem."
         );
       }
-      saveStatus.textContent = dirty
-        ? "Alterações ainda não publicadas"
-        : saveStatus.textContent;
+      saveStatus.textContent = dirty ? "Alterações ainda não publicadas" : previousStatus;
       resolve(uploaded);
     });
     input.click();
@@ -1587,7 +1597,9 @@ async function pickFromUrl(): Promise<PickedImage[]> {
   return url ? [{ src: url, alt: "" }] : [];
 }
 async function chooseImages(multiple: boolean): Promise<PickedImage[]> {
-  const source = await openModal<string>(
+  type ImageSource = { source: "computer"; images: Promise<PickedImage[]> }
+    | { source: "library" | "url" };
+  const source = await openModal<ImageSource>(
     "source-dialog",
     `<form method="dialog">
       <h2>De onde vem a imagem?</h2>
@@ -1601,13 +1613,17 @@ async function chooseImages(multiple: boolean): Promise<PickedImage[]> {
     (dialog, finish) => {
       dialog.querySelector("[data-cancel]")!.addEventListener("click", () => finish(null));
       dialog.querySelectorAll<HTMLButtonElement>("[data-source]").forEach((button) => {
-        button.addEventListener("click", () => finish(button.dataset.source!));
+        button.addEventListener("click", () => {
+          const source = button.dataset.source!;
+          if (source === "computer") finish({ source, images: pickFromComputer(multiple) });
+          else if (source === "library" || source === "url") finish({ source });
+        });
       });
     }
   );
-  if (source === "computer") return pickFromComputer(multiple);
-  if (source === "library") return pickFromLibrary();
-  if (source === "url") return pickFromUrl();
+  if (source?.source === "computer") return source.images;
+  if (source?.source === "library") return pickFromLibrary();
+  if (source?.source === "url") return pickFromUrl();
   return [];
 }
 function galleryContext(): {
@@ -1643,13 +1659,23 @@ function addGalleryPhotos(images: PickedImage[]): void {
   if (images.length === 0) return;
   const ctx = galleryContext();
   if (ctx) {
-    editor
+    const inserted = editor
       .chain()
       .focus()
       .insertContentAt(ctx.pos + ctx.node.nodeSize - 1, imageNodes(images))
       .run();
+    if (!inserted) {
+      notify("As fotos foram enviadas à biblioteca, mas não puderam ser inseridas nesta galeria.");
+      return;
+    }
   } else {
-    insertGalleryImages(images);
+    try {
+      insertGalleryImages(images);
+    } catch (error) {
+      console.error("Não foi possível inserir as fotos:", error);
+      notify(error instanceof Error ? error.message : "Não foi possível inserir as fotos.");
+      return;
+    }
   }
   // Seleciona a última foto para que a barra da galeria fique visível.
   let galleryPos = ctx?.pos ?? -1;
@@ -1713,6 +1739,18 @@ galleryToolbar.querySelectorAll<HTMLButtonElement>("[data-gallery-action]").forE
     if (action === "upload") addGalleryPhotos(await pickFromComputer(true));
     else if (action === "library") addGalleryPhotos(await pickFromLibrary());
     else if (action === "url") addGalleryPhotos(await pickFromUrl());
+    else if (action === "organize") {
+      const order = await organizeGallery(ctx.node);
+      if (order) {
+        const tr = reorderChildren(editor.state, ctx.pos, ctx.node, order);
+        if (tr) {
+          editor.view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, ctx.pos + 1)));
+        }
+        else if (editor.state.doc.nodeAt(ctx.pos) !== ctx.node) {
+          notify("A galeria foi alterada. Abra a organização novamente.");
+        }
+      }
+    }
     else if (action === "remove") {
       editor.view.dispatch(editor.state.tr.delete(ctx.pos, ctx.pos + ctx.node.nodeSize));
       editor.commands.focus();
@@ -1772,7 +1810,11 @@ cardToolbar.querySelectorAll<HTMLButtonElement>("[data-card-action]").forEach((b
       tr.insert(position + 1, editor.schema.nodes.image.create(image));
       editor.view.dispatch(tr);
     } else {
-      moveSibling(position, action === "before" ? -1 : 1);
+      const moved = moveSibling(position, action === "before" ? -1 : 1);
+      if (moved !== null) {
+        editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(moved + 1))));
+        editor.commands.focus();
+      }
     }
     updateCardToolbar();
     updatePreview();
@@ -1891,24 +1933,29 @@ insertMenu.querySelectorAll<HTMLButtonElement>("[data-insert]").forEach((button)
         const restoreSelection = captureEditorSelection();
         const input = document.createElement("input");
         input.type = "file";
-        input.accept = "image/jpeg,image/png,image/webp,image/gif";
+        input.accept = IMAGE_TYPES.join(",");
         input.addEventListener("change", async () => {
           const file = input.files?.[0];
           if (!file) return;
+          const previousStatus = saveStatus.textContent;
           try {
             saveStatus.textContent = "Enviando imagem...";
             const src = await uploadImageFile(file);
             restoreSelection();
-            editor
+            const inserted = editor
               .chain()
               .focus()
               .setImage({ src, alt: file.name })
               .run();
+            if (!inserted) {
+              throw new Error("A imagem foi enviada à biblioteca, mas não pôde ser inserida aqui. Escolha outro lugar no documento.");
+            }
             updatePreview();
             updateToolbar();
           } catch (error) {
             console.error("Erro ao inserir imagem:", error);
             notify(error instanceof Error ? error.message : "Não foi possível inserir a imagem.");
+            saveStatus.textContent = dirty ? "Alterações ainda não publicadas" : previousStatus;
           }
         });
         input.click();

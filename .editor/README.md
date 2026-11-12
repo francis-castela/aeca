@@ -53,6 +53,8 @@ que abre um editor de texto do terminal), use o nome equivalente `aeca-editor` o
   páginas inexistentes e fotos pesadas. Cada problema vem com um botão (“Descrever fotos”, “Otimizar fotos”);
   é possível voltar e corrigir ou “Publicar mesmo assim”.
 - **Fotos enviadas** acima de 1 MB são reduzidas automaticamente (lado maior de 2000 px, WebP/JPEG).
+- O editor identifica JPG, PNG, WebP e GIF pelo conteúdo, inclusive quando a extensão do arquivo não corresponde
+  ao formato. Se uma imagem não puder ser enviada, o motivo aparece em um aviso na tela.
 - **Imagem de compartilhamento (OG):** ao publicar, depois da revisão, aparece “Imagem de compartilhamento”: é a
   imagem exibida quando o link da página é enviado por WhatsApp, redes sociais etc. Escolha do computador, da
   biblioteca ou por URL (sites que bloqueiam o download pedem que se salve a imagem antes). O editor converte para
@@ -71,8 +73,8 @@ Cada bloco mostra uma barra própria, com o nome do bloco e botões com texto, q
 | Bloco | O que é | Ações da barra |
 |---|---|---|
 | **Infobox** | Quadro lateral como o das biografias da Wikipédia | Esquerda/direita, imagem, remover |
-| **Galeria de fotos** | Carrossel estilo Instagram; a imagem aparece inteira dentro do quadro | Adicionar (computador, biblioteca, URL), mover foto, descrição (texto alternativo), remover foto, excluir galeria |
-| **Grade de cards** | Cards de apoiadores (categoria, nome, instituição, logo) | Adicionar, mover, logo, remover |
+| **Galeria de fotos** | Carrossel estilo Instagram; a imagem aparece inteira dentro do quadro | Adicionar (computador, biblioteca, URL), **Organizar fotos** para ver e arrastar miniaturas ou usar as setas, descrição, remover foto, excluir galeria |
+| **Grade de cards** | Cards de apoiadores (categoria, nome, instituição, logo) | Arraste a alça no canto do card para mudar sua posição; também é possível usar os botões Mover. Adicionar, logo, remover |
 | **Botão** | Botão chamativo: ingresso, WhatsApp, e-mail, telefone ou link; texto e cor livres | Editar botão, remover (também: duplo clique no botão) |
 | **Vídeo** (Inserir → Vídeo) | Vídeo do YouTube ou Vimeo por link, com descrição para leitores de tela; só esses dois sites são aceitos | Selecionar o bloco e apagar |
 | **Tabela** | Tabela com cor de fundo por célula ou linha (inclusive transparente); ajusta-se ao lado da infobox | Linhas e colunas, mover linha ↑/↓, linha de título, mesclar, dividir, cor da célula/linha, excluir |

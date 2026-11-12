@@ -161,6 +161,14 @@
   flex: 1 1 320px;
 }
 .inline-notice-error {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1100;
+  width: min(520px, calc(100vw - 32px));
+  padding: 14px 16px;
+  border: 1px solid #d6aaa6;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 20%);
   color: #5c1b22;
   background: #f8e4e1;
 }
