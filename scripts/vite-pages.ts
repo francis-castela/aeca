@@ -1,11 +1,7 @@
 /**
- * Plugin do Vite que transforma páginas HTML do projeto (e JSONs legados)
- * em páginas estáticas, usando o renderer compartilhado.
- *
- * - build: emite <slug>.html, index.html (home) e 404.html, todos ligados
- *   ao CSS gerado a partir de src/site/style.css. Só páginas publicadas
- *   são emitidas.
- * - dev: serve as mesmas rotas, com ou sem ".html".
+ * Leitura das páginas do projeto (e JSONs legados) e plugin do Vite que as
+ * serve em desenvolvimento, com o renderer compartilhado, com ou sem ".html".
+ * A publicação (reescrita dos HTMLs da raiz) está em scripts/generate-site.ts.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import sharp from "sharp";
@@ -24,11 +20,13 @@ import {
 } from "../src/shared/page-renderer.ts";
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const SYSTEM_ROOT_DIRECTORIES = new Set([
+export const SYSTEM_ROOT_DIRECTORIES = new Set([
   ".git",
-  "dist",
+  "assets",
+  "logos",
+  "media",
   "node_modules",
-  "public",
+  "og",
   "scripts",
   "src"
 ]);
@@ -124,10 +122,10 @@ export function loadPages(): PageRecord[] {
   return pages.sort((a, b) => a.slug.localeCompare(b.slug));
 }
 
-// Dimensões e versões reduzidas (public/media/w/<largura>) usadas no srcset.
+// Dimensões e versões reduzidas (media/w/<largura>) usadas no srcset.
 const mediaCache = new Map<string, { mtime: number; info: MediaInfo[string] }>();
-async function loadMedia(): Promise<MediaInfo> {
-  const directory = join(PROJECT_ROOT, "public/media");
+export async function loadMedia(): Promise<MediaInfo> {
+  const directory = join(PROJECT_ROOT, "media");
   const result: MediaInfo = {};
   let names: string[] = [];
   try {
@@ -163,7 +161,7 @@ async function loadMedia(): Promise<MediaInfo> {
   return result;
 }
 
-function loadPeople() {
+export function loadPeople() {
   try {
     return parsePeopleCsv(
       readFileSync(join(PROJECT_ROOT, "espetaculos/pessoas-links.csv"), "utf8")
@@ -175,12 +173,8 @@ function loadPeople() {
 }
 
 export function aecaPages(): Plugin {
-  let base = "/";
   return {
     name: "aeca-pages",
-    configResolved(config) {
-      base = config.base;
-    },
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         if (req.method !== "GET" && req.method !== "HEAD") return next();
@@ -201,22 +195,6 @@ export function aecaPages(): Plugin {
         );
         res.end(file.html);
       });
-    },
-    async generateBundle(_, bundle) {
-      const css = Object.values(bundle).find(
-        (item) => item.type === "asset" && item.fileName.endsWith(".css")
-      );
-      if (!css) {
-        this.error("CSS do site não encontrado no bundle.");
-      }
-      // O site público não usa JavaScript: descarta o chunk de entrada.
-      for (const [name, item] of Object.entries(bundle)) {
-        if (item.type === "chunk") delete bundle[name];
-      }
-      const files = renderSite(loadPages(), { href: `${base}${css.fileName}` }, loadPeople(), await loadMedia());
-      for (const file of files) {
-        this.emitFile({ type: "asset", fileName: file.file, source: file.html });
-      }
     }
   };
 }

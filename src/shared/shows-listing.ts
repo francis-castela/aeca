@@ -1,5 +1,5 @@
 /**
- * Listagem automática de /espetaculos/index.html.
+ * Listagem automática de /espetaculos/.
  *
  * Cada página publicada em espetaculos/AAAA/nome vira um espetáculo daquele
  * ano: título da página = título, primeiro parágrafo = resumo e primeira
@@ -110,7 +110,7 @@ function renderShow(show: Show): string {
   const summary = show.summary
     ? `<span class="cartaz-resumo">${escape(show.summary)}</span>`
     : "";
-  return `<li class="cartaz-row" data-busca="${escape(show.search)}"><a href="/${escape(show.slug)}.html">${poster}<span class="cartaz-info"><span class="cartaz-link">${escape(show.title)}</span>${summary}</span></a></li>`;
+  return `<li class="cartaz-row" data-busca="${escape(show.search)}"><a href="/${escape(show.slug)}">${poster}<span class="cartaz-info"><span class="cartaz-link">${escape(show.title)}</span>${summary}</span></a></li>`;
 }
 
 export const SHOWS_SCRIPT = `<script>

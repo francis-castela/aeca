@@ -3,7 +3,8 @@
  *
  * É usado por três consumidores, para que não exista mais de uma
  * implementação visual:
- *   - o build do Vite (scripts/vite-pages.ts), que gera os .html estáticos;
+ *   - o gerador do site (scripts/generate-site.ts), que reescreve os .html
+ *     da raiz do projeto como páginas completas;
  *   - o servidor de desenvolvimento do Vite;
  *   - a aba "Prévia" do editor.
  *
@@ -54,7 +55,7 @@ const OG_PATH = /^\/[^\s"<>]+\.jpe?g$/i;
 /** Endereço público de uma página (a home é "/" e "x/index" vira "/x/"). */
 export function pagePath(slug: string): string {
   if (slug === HOME_SLUG) return "/";
-  return slug.endsWith("/index") ? `/${slug.slice(0, -5)}` : `/${slug}.html`;
+  return slug.endsWith("/index") ? `/${slug.slice(0, -5)}` : `/${slug}`;
 }
 
 function pageUrl(page: PageRecord | undefined): string {
@@ -91,7 +92,9 @@ export const RESERVED_ROOT_SLUGS = [
   "api",
   "assets",
   "editor",
+  "logos",
   "media",
+  "og",
   "404"
 ];
 export const MAX_SLUG_SEGMENTS = 4;
@@ -125,9 +128,9 @@ export function slugify(text: string): string {
     .join("/");
 }
 
-/** URL pública canônica. Sempre com .html, que funciona em qualquer host. */
+/** URL pública canônica, sem ".html" (o GitHub Pages serve /x a partir de x.html; /x.html continua válido). */
 export function pageHref(slug: string): string {
-  return slug === HOME_SLUG ? "/" : `/${slug}.html`;
+  return pagePath(slug);
 }
 
 /** Arquivo gerado no build para um slug. */
@@ -589,6 +592,10 @@ ${options.body}
       ? `<link rel="stylesheet" href="${escapeHtml(options.stylesheet.href)}" />`
       : `<style>${options.stylesheet.inline.replace(/<\/style/gi, "<\\/style")}</style>`;
   const base = options.preview ? '\n    <base target="_blank" />' : "";
+  const robots =
+    options.page?.published === false
+      ? '\n    <meta name="robots" content="noindex" />'
+      : "";
   const pageMetadata = pageMetadataTags(options.page);
   const og = ogMetaTags(options.page, options.ogTitle ?? options.title, options.description ?? "");
   const canonical = options.page && !options.preview
@@ -602,7 +609,7 @@ ${options.body}
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#fdf8f4" />    ${base}${pageMetadata}${og}${canonical}${jsonLd}
+    <meta name="theme-color" content="#fdf8f4" />    ${base}${robots}${pageMetadata}${og}${canonical}${jsonLd}
     ${SITE_HEAD_LINKS}
     <title>${escapeHtml(options.title)}</title>
     ${style}

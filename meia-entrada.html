@@ -2,15 +2,73 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#fdf8f4" />    
     <meta name="aeca-page-title" content="Meia-entrada" />
     <meta name="aeca-page-published" content="true" />
     <meta name="aeca-page-updated-at" content="2026-11-04T05:28:38.297Z" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Anchieta Arte Cênica" />
+    <meta property="og:title" content="Meia-entrada" />
+    <meta property="og:description" content="De acordo com a Lei da Meia-entrada , determinados grupos têm direito a esse benefício. Confira abaixo os detalhes e os documentos requeridos para cada categoria:" />
+    <meta property="og:url" content="http://aeca.com.br/meia-entrada" />
+    <meta property="og:image" content="http://aeca.com.br/logos/logo-aeca-header-og.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="http://aeca.com.br/meia-entrada" />
+    <link rel="icon" href="/logos/favicon.webp" type="image/webp" />
     <title>Meia-entrada — Anchieta Arte Cênica</title>
+    <link rel="stylesheet" href="/assets/site.css?v=801cf458" />
   </head>
   <body>
+    <header class="cabecalho">
+      <a class="pular-conteudo" href="#conteudo-principal">Pular para o conteúdo principal</a>
+      <div class="cabecalho-marca">
+        <a href="/"><img src="/logos/logo-anchieta-header.webp" class="cabecalho-logo" alt="Logotipo Anchieta" /></a>
+        <div class="cabecalho-titulos">
+          <a class="cabecalho-nome" href="/">ANCHIETA ARTE CÊNICA</a>
+          <a class="cabecalho-sub" href="/">ALUNOS DO EXERCÍCIO CÊNICO ANCHIETA – A.E.C.A</a>
+        </div>
+        <a href="/"><img src="/logos/logo-aeca-header.webp" class="cabecalho-logo" alt="Logotipo A.E.C.A" /></a>
+      </div>
+      <nav class="menu" aria-label="Navegação principal">
+        <button class="menu-botao" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="menu-links">☰</button>
+        <ul class="menu-links" id="menu-links">
+          <li><a href="/">Home</a></li>
+          <li><a href="/quem-somos">Quem somos</a></li>
+          <li><a href="/espetaculos/">Espetáculos</a></li>
+          <li><a href="https://www.instagram.com/direct/t/119143752809428" target="_blank" rel="noopener noreferrer">Contato</a></li>
+        </ul>
+      </nav>
+    </header>
+    <main class="pagina" id="conteudo-principal" tabindex="-1">
       <article class="pagina-conteudo">
         <h1 class="pagina-titulo">Meia-entrada</h1>
         <div class="page-content"><!--aeca-content-start--><p>De acordo com a <a target="_blank" href="https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/lei/l12933.htm" rel="noopener noreferrer">Lei da Meia-entrada</a>, determinados grupos têm direito a esse benefício. Confira abaixo os detalhes e os documentos requeridos para cada categoria:</p><ol><li><p>Professor das redes públicas e privadas (níveis infantil, fundamental e médio): Apresentar Carteira Funcional ou documento oficial com foto, juntamente com o contracheque identificado com informações do estabelecimento de ensino empregador, cargo e função ocupada.</p></li><li><p>Pessoas com necessidades especiais (PNE) e Acompanhante: Apresentar documento comprobatório (carteirinha / laudo médico / outros) juntamente com documento oficial com foto. Uma vez comprovada a condição, a pessoa com deficiência tem direito a um acompanhante com direito à meia-entrada.</p></li><li><p>Doadores regulares de sangue: Apresentar a carteirinha expedida pela Secretaria de Estado da Saúde.</p></li></ol><ol><li><p>Idosos: Pessoas com 60 anos de idade ou mais devem apresentar documento oficial com foto.</p></li></ol><ol><li><p>Estudantes: Estudantes do Ensino Infantil, Fundamental, Médio, Técnico, Graduação ou Pós-Graduação devem apresentar Carteira de Identificação Estudantil (CIE) emitida por entidades como UNE, UBES, ANPG, DCE, Centros e Diretórios Acadêmicos, tanto para nível médio como superior.</p></li></ol><h3>Meia-Entrada Solidária</h3><p>O A.E.C.A oferece a Meia-Entrada Solidária em todos os espetáculos. Trazendo 1kg de alimento não perecível, qualquer pessoa paga meia e contribui para projetos que oferecem assistência a pessoas em situação de vulnerabilidade.</p><p></p><!--aeca-content-end--></div>
       </article>
+    </main>
+    <footer class="rodape">
+      <p class="rodape-direitos">Copyright © 2026 Anchieta Arte Cênica. Todos os direitos reservados.</p>
+      <p class="rodape-cnpj">CNPJ: 06.128.106/0001-51</p>
+      <nav class="rodape-links" aria-label="Links do rodapé">
+        <a href="/">Início</a>
+        <a href="/quem-somos">Quem somos</a>
+        <a href="/espetaculos/">Espetáculos</a>
+        <a href="/cbt">CBT</a>
+        <a href="/politica-de-privacidade">Política de privacidade</a>
+        <a href="https://www.instagram.com/direct/t/119143752809428" target="_blank" rel="noopener noreferrer">Contato</a>
+      </nav>
+    </footer>
+    <script>
+(function () {
+  var button = document.querySelector(".menu-botao");
+  var list = document.getElementById("menu-links");
+  if (!button || !list) return;
+  button.addEventListener("click", function () {
+    var open = list.classList.toggle("aberto");
+    button.setAttribute("aria-expanded", open ? "true" : "false");
+    button.setAttribute("aria-label", open ? "Fechar menu" : "Abrir menu");
+  });
+})();
+</script>
   </body>
 </html>

@@ -333,7 +333,7 @@ function renderPageList(): void {
     documentLocation.textContent = "Novo documento · ainda não publicado";
     documentKicker.textContent = "PÁGINA NOVA";
   } else {
-    documentLocation.textContent = `/${currentSlug}.html · ${
+    documentLocation.textContent = `/${currentSlug} · ${
       pagePublished.checked ? "publicado" : "rascunho"
     }`;
     documentKicker.textContent = pagePublished.checked

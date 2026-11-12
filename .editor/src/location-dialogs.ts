@@ -151,7 +151,7 @@ export async function openLocationDialog(
         preview.textContent = slug
           ? create
             ? `Nome do arquivo: ${slug}.html (a pasta será escolhida a seguir)`
-            : `Endereço: /${slug}.html`
+            : `Endereço: /${slug}`
           : "";
         return problem;
       };
@@ -395,7 +395,7 @@ export async function openPagesDialog(
           const title = document.createElement("strong");
           title.textContent = page.title.trim() || "(sem título)";
           const meta = document.createElement("span");
-          meta.textContent = `${page.slug === "index" ? "Página inicial do site (/)" : `/${page.slug}.html`} · ${page.published ? "No site" : "Rascunho"}${
+          meta.textContent = `${page.slug === "index" ? "Página inicial do site (/)" : `/${page.slug}`} · ${page.published ? "No site" : "Rascunho"}${
             page.slug === currentSlug ? " · aberto agora" : ""
           }`;
           button.append(title, meta);

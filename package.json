@@ -9,9 +9,8 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && node scripts/site.js",
     "test": "node --test \".editor/tests/*.test.ts\"",
-    "preview": "vite preview",
     "editor": "node .editor/bin/editor.js",
     "start": "node .editor/bin/editor.js"
   },

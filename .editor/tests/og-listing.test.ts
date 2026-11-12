@@ -49,7 +49,7 @@ test("espetaculos/index recebe a lista automática e a busca; outras páginas n�
   const html = renderPageDocument(index, { pages: [index, buteco], stylesheet: sheet });
   assert.match(html, /id="acervo-busca"/);
   assert.match(html, /<h2 id="ano-2026">2026<\/h2>/);
-  assert.match(html, /href="\/espetaculos\/2026\/buteco-parada-dura\.html"/);
+  assert.match(html, /href="\/espetaculos\/2026\/buteco-parada-dura"/);
   assert.match(html, /src="\/media\/cartaz\.webp"/);
   const stored = renderPageDocument(index, { pages: [index, buteco], stylesheet: sheet, stored: true });
   assert.doesNotMatch(stored, /acervo/);

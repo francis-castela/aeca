@@ -57,8 +57,8 @@ que abre um editor de texto do terminal), use o nome equivalente `aeca-editor` o
   imagem exibida quando o link da página é enviado por WhatsApp, redes sociais etc. Escolha do computador, da
   biblioteca ou por URL (sites que bloqueiam o download pedem que se salve a imagem antes). O editor converte para
   **JPG**, cabendo em **1200 px de largura × 627 px de altura** (proporção mantida, sem ampliar) e com no máximo
-  **300 KB**. Sem escolha, vale a logo padrão `public/logos/logo-aeca-header-og.jpg`.
-  O arquivo vai para `public/og/<endereço-da-página>-og.jpg` e a página recebe
+  **300 KB**. Sem escolha, vale a logo padrão `logos/logo-aeca-header-og.jpg`.
+  O arquivo vai para `og/<endereço-da-página>-og.jpg` e a página recebe
   `<meta property="og:image" content="http://aeca.com.br/og/...jpg">` (sempre URL `http://` absoluta, pois vários
   sites não leem a imagem por caminho relativo ou https). O caminho escolhido fica em `aeca-page-og-image`.
   Constantes: `OG_MAX_WIDTH`, `OG_MAX_HEIGHT`, `OG_MAX_BYTES` em `src/og-image.ts` e `SITE_ORIGIN`,
@@ -85,7 +85,7 @@ Cada bloco mostra uma barra própria, com o nome do bloco e botões com texto, q
   na lista aparecem com o botão “Adicionar à lista”.
 - **Revisão:** além dos avisos anteriores, confere níveis de título, links genéricos (“clique aqui”),
   contraste de cores (mínimo 4,5:1) e se há parágrafo de resumo.
-- **No build:** `sitemap.xml`, `robots.txt`, `<link rel="canonical">` e JSON-LD `Event` (datas, local, menor preço
+- **Ao gerar o site:** `sitemap.xml`, `robots.txt`, `<link rel="canonical">` e JSON-LD `Event` (datas, local, menor preço
   e link de ingresso, lidos da infobox/tabela/botão) para páginas `espetaculos/AAAA/nome`.
 
 ### No site publicado
@@ -125,14 +125,18 @@ Cada bloco mostra uma barra própria, com o nome do bloco e botões com texto, q
 src/shared/                 usado pelo site E pelo editor
   page-renderer.ts          renderer, sanitizador e script do site (PAGE_SCRIPT)
   content.css               aparência do conteúdo (fonte única, editor e site)
-src/site/                   entrada do build público
+src/site/                   cabeçalho, rodapé e CSS do site
   chrome.ts                 cabeçalho e rodapé FIXOS do site (único lugar para editá-los)
   style.css                 CSS do site (inclui cabeçalho e rodapé)
-public/logos/               logos e favicon do cabeçalho
-scripts/vite-pages.ts       plugin do Vite: gera as páginas do site a partir dos HTMLs
+logos/                      logos e favicon do cabeçalho
+assets/site.css             CSS do site (gerado; não editar)
+og/                         imagens de compartilhamento
+scripts/generate-site.ts    gera o site: reescreve os HTMLs da raiz como páginas completas
+scripts/site.js             executa o gerador (`npm run build` e editor)
+scripts/vite-pages.ts       leitura das páginas e servidor do `npm run dev`
 espetaculos/, <pasta>/      páginas publicadas (pertencem ao site, ficam fora de .editor)
-public/media/               biblioteca de imagens (copiada para dist/media)
-vite.config.ts              build do site público (não inclui o editor)
+media/                      biblioteca de imagens
+vite.config.ts              servidor `npm run dev` do site (não inclui o editor)
 ```
 
 Fora de `.editor` ficam apenas arquivos que as ferramentas exigem na raiz (`package.json`, `tsconfig.json`,
@@ -153,7 +157,7 @@ antigo; para alterar, edite `chrome.ts` (e `src/site/style.css` para a aparênci
    e as páginas do site via plugin `aecaPages` (útil para conferir o site em desenvolvimento).
 3. O navegador carrega `src/main.ts`, que monta a interface e o editor Tiptap.
 
-O site publicado **não depende** do editor: `npm run build` usa só `vite.config.ts` da raiz e `src/site/main.ts`.
+O site publicado **não depende** do editor: as páginas geradas não carregam nenhum código do editor.
 
 ### Modelo de dados e fonte de verdade
 
@@ -161,11 +165,11 @@ O site publicado **não depende** do editor: `npm run build` usa só `vite.confi
   partir dele pelo renderer compartilhado.
 - Cada página é um arquivo `<slug>.html` na raiz do projeto (por exemplo
   `espetaculos/2026/nome.html`). Slugs: minúsculas, números e hífens, até 4 níveis; reservados: `api`,
-  `assets`, `editor`, `index`, `media`, `404`. **Não mude o slug de páginas existentes**: QR codes dependem
+  `assets`, `editor`, `index`, `logos`, `media`, `og`, `404`. **Não mude o slug de páginas existentes**: QR codes dependem
   de `/espetaculos/AAAA/nome-do-espetaculo.html`.
 - Metadados em `<meta name="aeca-page-title|aeca-page-published|aeca-page-updated-at">`; conteúdo editável entre
   `<!--aeca-content-start-->` e `<!--aeca-content-end-->`.
-- Só páginas com `aeca-page-published` diferente de `false` entram no build. A página `index` (`index.html` na raiz) vira a home.
+- Só páginas com `aeca-page-published` diferente de `false` entram no sitemap e na listagem (rascunhos recebem `noindex`). A página `index` (`index.html` na raiz) vira a home.
 - O conteúdo passa por `sanitizeContent` (lista de permissões) ao ser lido e renderizado: permite `class`,
   `data-*`, um `style` limitado (alinhamento, cores, larguras), links seguros (http, https, mailto, tel) e atributos
   de imagem; bloqueia scripts, botões, inputs e `id`. O script do carrossel/ampliação (`PAGE_SCRIPT`) é injetado
@@ -189,20 +193,20 @@ Aceita só conexões de `127.0.0.1`/`localhost` (verifica `Host` e `Origin`). Co
 | `GET /api/pages` · `POST /api/pages` | Listar páginas · criar (nunca sobrescreve) |
 | `GET/PUT/DELETE /api/pages/<slug>` | Ler · regravar (rejeita versão obsoleta com 409 via `expectedUpdatedAt`) · excluir |
 | `GET/POST /api/page-folders` | Listar/criar pastas para o explorador de “Publicar” |
-| `GET/POST /api/media` | Listar/enviar imagens (jpg, png, webp, gif) para `public/media`; JPG/PNG são convertidos para WebP (qualidade 82) quando fica menor |
+| `GET/POST /api/media` | Listar/enviar imagens (jpg, png, webp, gif) para `media`; JPG/PNG são convertidos para WebP (qualidade 82) quando fica menor |
 | `GET/PUT /api/people` | Ler/gravar a lista de pessoas (`espetaculos/pessoas-links.csv`): https obrigatório, sem nomes repetidos, ordenada |
-| `GET /api/media-info` | Dimensões e versões reduzidas (480/800/1200 px em `public/media/w/`, criadas com `sharp` se faltarem) usadas no `srcset` |
+| `GET /api/media-info` | Dimensões e versões reduzidas (480/800/1200 px em `media/w/`, criadas com `sharp` se faltarem) usadas no `srcset` |
 | `DELETE /api/media/<arquivo>` · rename | Excluir/renomear imagem (recusa se estiver em uso) |
-| `POST /api/og-images` | Grava o JPG (≤ 300 KB) da imagem de compartilhamento em `public/og/<slug>-og.jpg` |
+| `POST /api/og-images` | Grava o JPG (≤ 300 KB) da imagem de compartilhamento em `og/<slug>-og.jpg` |
 
-Escritas são atômicas (arquivo temporário + rename). Pastas do sistema (`.editor`, `.git`, `dist`,
-`node_modules`, `public`, `scripts`, `src`) e pastas iniciadas por ponto nunca são destino de páginas.
+Escritas são atômicas (arquivo temporário + rename). Pastas do sistema (`.editor`, `.git`, `assets`, `logos`, `media`,
+`node_modules`, `og`, `scripts`, `src`) e pastas iniciadas por ponto nunca são destino de páginas.
 
 ### Regras de desenvolvimento
 
-- Comandos: `npm run build` (typecheck de `src` e `.editor/src` + build do site) e `npm test` (16 testes de
-  rascunhos, revisão, sanitizador, renderer, cabeçalho/rodapé e URLs de QR code). O build gera `dist/`, que **não é
-  versionado**: o GitHub Actions (`.github/workflows/deploy.yml`) faz o build e publica a cada push na `main`.
+- Comandos: `npm run build` (typecheck de `src` e `.editor/src` + geração do site) e `npm test` (16 testes de
+  rascunhos, revisão, sanitizador, renderer, cabeçalho/rodapé e URLs de QR code). O GitHub Pages publica a raiz do
+  repositório; as páginas geradas são versionadas e o editor as regenera ao publicar (sem `dist/`).
 - Código e comentários em português; mudanças pequenas, localizadas e reversíveis.
 - Identidade visual aprovada: fundo `#fdf8f4`, blocos `#FFFDF9`, links/botões `#7D2630`, WhatsApp `#567C60`,
   títulos em Bebas Neue, texto em Nunito. Não alterar sem necessidade.
@@ -228,7 +232,8 @@ Escritas são atômicas (arquivo temporário + rename). Pastas do sistema (`.edi
 
 ## Arquivos salvos e cabeçalho/rodapé
 
-Cada página `.html` guarda apenas metadados (`aeca-page-*`), título e conteúdo.
-O cabeçalho, o rodapé, o menu, os estilos e os scripts não ficam nesses arquivos:
-são aplicados em todas as páginas no `npm run build` (edite `src/site/chrome.ts`
-e o CSS do site). O `srcset` e as dimensões das imagens também são calculados no build.
+Cada página `.html` é um arquivo completo, gerado a partir de metadados (`aeca-page-*`), título e conteúdo
+(entre os marcadores). O cabeçalho, o rodapé, o menu e os scripts vêm de `src/site/chrome.ts` e o CSS de
+`assets/site.css`; tudo é reaplicado em todas as páginas pelo gerador (`npm run build`, ou automaticamente ao
+publicar). O `srcset` e as dimensões das imagens são calculados na geração e ficam gravados no conteúdo; nomes
+da lista de pessoas viram links reais nas tabelas dos espetáculos.

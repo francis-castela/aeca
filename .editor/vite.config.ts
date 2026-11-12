@@ -1,5 +1,5 @@
 // Configuração do Vite usada só pelo editor (comando `editor`).
-// O build do site público usa o vite.config.ts da raiz e nunca inclui o editor.
+// O site publicado é gerado por scripts/generate-site.ts e nunca inclui o editor.
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
@@ -25,7 +25,7 @@ function editorEntry(): Plugin {
 export default defineConfig({
   root: PROJECT_ROOT,
   base: "/",
-  publicDir: "public",
+  publicDir: false,
   plugins: [editorEntry(), aecaPages()],
   server: {
     host: "127.0.0.1",

@@ -18,14 +18,16 @@ import { fileURLToPath } from "node:url";
 const HOST = "127.0.0.1";
 const PORT = 4179;
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const MEDIA_DIRECTORY = resolve(PROJECT_ROOT, "public/media");
-const OG_DIRECTORY = resolve(PROJECT_ROOT, "public/og");
+const MEDIA_DIRECTORY = resolve(PROJECT_ROOT, "media");
+const OG_DIRECTORY = resolve(PROJECT_ROOT, "og");
 const OG_MAX_BYTES = 300 * 1024;
 const MAX_BODY_SIZE = 12 * 1024 * 1024;
 const SYSTEM_ROOT_DIRECTORIES = new Set([
-  "dist",
+  "assets",
+  "logos",
+  "media",
   "node_modules",
-  "public",
+  "og",
   "scripts",
   "src",
   ".editor"
@@ -38,7 +40,7 @@ const IMAGE_TYPES = {
   "image/gif": "gif"
 };
 
-// Versões reduzidas ficam em public/media/w/<largura>/<arquivo> e são
+// Versões reduzidas ficam em media/w/<largura>/<arquivo> e são
 // recriadas quando faltam, então repetir é seguro. GIFs não são reduzidos
 // para não perder a animação.
 async function ensureMediaVariants(filename) {
@@ -146,7 +148,7 @@ function validatePeople(value) {
 // Espelha isValidSlug de src/shared/page-renderer.ts.
 // ---------------------------------------------------------------------
 const SLUG_SEGMENT = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const RESERVED_ROOT_SLUGS = ["api", "assets", "editor", "media", "404"];
+const RESERVED_ROOT_SLUGS = ["api", "assets", "editor", "logos", "media", "og", "404"];
 function isValidSlug(slug) {
   if (typeof slug !== "string" || slug.length === 0 || slug.length > 200) {
     return false;
@@ -490,7 +492,36 @@ function isLocalHost(value) {
     return false;
   }
 }
-function sendJson(res, status, data) {
+// O site publicado fica na própria raiz do projeto: depois de qualquer alteração
+// que afete as páginas, os arquivos são regenerados antes de responder.
+let regeneration = Promise.resolve();
+function regenerateSite() {
+  const run = async () => {
+    for (const filename of await readdir(MEDIA_DIRECTORY).catch(() => [])) {
+      if (!/\.(jpg|jpeg|png|webp|gif)$/i.test(filename)) continue;
+      await ensureMediaVariants(filename).catch(() => {});
+    }
+    await (await import("../../scripts/site.js")).generateSite();
+  };
+  regeneration = regeneration.then(run, run);
+  return regeneration;
+}
+function changesSite(req) {
+  if (req.method === "GET" || req.method === "HEAD") return false;
+  return /^\/api\/(?:pages(?:\/|$)|draft$|people$|media\/[^/?]+\/rename$)/.test(req.url);
+}
+async function sendJson(res, status, data) {
+  if (status < 300 && res.regenerateSite) {
+    try {
+      await regenerateSite();
+    } catch (error) {
+      console.error("Erro ao gerar o site:", error);
+      status = 500;
+      data = {
+        error: "A alteração foi gravada, mas não foi possível gerar as páginas do site."
+      };
+    }
+  }
   res.writeHead(status);
   res.end(JSON.stringify(data));
 }
@@ -511,6 +542,7 @@ async function readRequestBody(req, limit = MAX_BODY_SIZE) {
 const server = createServer(async (req, res) => {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
+  res.regenerateSite = changesSite(req);
   // Protege contra páginas externas (CSRF / DNS rebinding) falando com o editor.
   if (
     !isLocalHost(req.headers.host) ||

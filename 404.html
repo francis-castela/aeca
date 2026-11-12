@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#fdf8f4" />    
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Anchieta Arte Cênica" />
+    <meta property="og:title" content="Página não encontrada — Anchieta Arte Cênica" />
+    <meta property="og:url" content="http://aeca.com.br/" />
+    <meta property="og:image" content="http://aeca.com.br/logos/logo-aeca-header-og.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/logos/favicon.webp" type="image/webp" />
+    <title>Página não encontrada — Anchieta Arte Cênica</title>
+    <link rel="stylesheet" href="/assets/site.css?v=801cf458" />
+  </head>
+  <body>
+    <header class="cabecalho">
+      <a class="pular-conteudo" href="#conteudo-principal">Pular para o conteúdo principal</a>
+      <div class="cabecalho-marca">
+        <a href="/"><img src="/logos/logo-anchieta-header.webp" class="cabecalho-logo" alt="Logotipo Anchieta" /></a>
+        <div class="cabecalho-titulos">
+          <a class="cabecalho-nome" href="/">ANCHIETA ARTE CÊNICA</a>
+          <a class="cabecalho-sub" href="/">ALUNOS DO EXERCÍCIO CÊNICO ANCHIETA – A.E.C.A</a>
+        </div>
+        <a href="/"><img src="/logos/logo-aeca-header.webp" class="cabecalho-logo" alt="Logotipo A.E.C.A" /></a>
+      </div>
+      <nav class="menu" aria-label="Navegação principal">
+        <button class="menu-botao" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="menu-links">☰</button>
+        <ul class="menu-links" id="menu-links">
+          <li><a href="/">Home</a></li>
+          <li><a href="/quem-somos">Quem somos</a></li>
+          <li><a href="/espetaculos/">Espetáculos</a></li>
+          <li><a href="https://www.instagram.com/direct/t/119143752809428" target="_blank" rel="noopener noreferrer">Contato</a></li>
+        </ul>
+      </nav>
+    </header>
+    <main class="pagina" id="conteudo-principal" tabindex="-1">
+      <article class="pagina-conteudo">
+        <h1 class="pagina-titulo">Página não encontrada</h1>
+        <p><a href="/">Voltar ao início</a></p>
+      </article>
+    </main>
+    <footer class="rodape">
+      <p class="rodape-direitos">Copyright © 2026 Anchieta Arte Cênica. Todos os direitos reservados.</p>
+      <p class="rodape-cnpj">CNPJ: 06.128.106/0001-51</p>
+      <nav class="rodape-links" aria-label="Links do rodapé">
+        <a href="/">Início</a>
+        <a href="/quem-somos">Quem somos</a>
+        <a href="/espetaculos/">Espetáculos</a>
+        <a href="/cbt">CBT</a>
+        <a href="/politica-de-privacidade">Política de privacidade</a>
+        <a href="https://www.instagram.com/direct/t/119143752809428" target="_blank" rel="noopener noreferrer">Contato</a>
+      </nav>
+    </footer>
+    <script>
+(function () {
+  var button = document.querySelector(".menu-botao");
+  var list = document.getElementById("menu-links");
+  if (!button || !list) return;
+  button.addEventListener("click", function () {
+    var open = list.classList.toggle("aberto");
+    button.setAttribute("aria-expanded", open ? "true" : "false");
+    button.setAttribute("aria-label", open ? "Fechar menu" : "Abrir menu");
+  });
+})();
+</script>
+  </body>
+</html>

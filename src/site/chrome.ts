@@ -5,17 +5,17 @@
 
 const MAIN_LINKS = [
   { href: "/", label: "Home" },
-  { href: "/quem-somos.html", label: "Quem somos" },
+  { href: "/quem-somos", label: "Quem somos" },
   { href: "/espetaculos/", label: "Espetáculos" },
   { href: "https://www.instagram.com/direct/t/119143752809428", label: "Contato" }
 ];
 
 const FOOTER_LINKS = [
   { href: "/", label: "Início" },
-  { href: "/quem-somos.html", label: "Quem somos" },
+  { href: "/quem-somos", label: "Quem somos" },
   { href: "/espetaculos/", label: "Espetáculos" },
   { href: "/cbt", label: "CBT" },
-  { href: "/politica-de-privacidade.html", label: "Política de privacidade" },
+  { href: "/politica-de-privacidade", label: "Política de privacidade" },
   { href: "https://www.instagram.com/direct/t/119143752809428", label: "Contato" }
 ];
 

@@ -2,15 +2,73 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#fdf8f4" />    
     <meta name="aeca-page-title" content="Política de Privacidade" />
     <meta name="aeca-page-published" content="true" />
     <meta name="aeca-page-updated-at" content="2026-11-04T07:07:06.494Z" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Anchieta Arte Cênica" />
+    <meta property="og:title" content="Política de Privacidade" />
+    <meta property="og:description" content="Esta página explica como o site do Anchieta Arte Cênica trata informações de visitantes." />
+    <meta property="og:url" content="http://aeca.com.br/politica-de-privacidade" />
+    <meta property="og:image" content="http://aeca.com.br/logos/logo-aeca-header-og.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="http://aeca.com.br/politica-de-privacidade" />
+    <link rel="icon" href="/logos/favicon.webp" type="image/webp" />
     <title>Política de Privacidade — Anchieta Arte Cênica</title>
+    <link rel="stylesheet" href="/assets/site.css?v=801cf458" />
   </head>
   <body>
+    <header class="cabecalho">
+      <a class="pular-conteudo" href="#conteudo-principal">Pular para o conteúdo principal</a>
+      <div class="cabecalho-marca">
+        <a href="/"><img src="/logos/logo-anchieta-header.webp" class="cabecalho-logo" alt="Logotipo Anchieta" /></a>
+        <div class="cabecalho-titulos">
+          <a class="cabecalho-nome" href="/">ANCHIETA ARTE CÊNICA</a>
+          <a class="cabecalho-sub" href="/">ALUNOS DO EXERCÍCIO CÊNICO ANCHIETA – A.E.C.A</a>
+        </div>
+        <a href="/"><img src="/logos/logo-aeca-header.webp" class="cabecalho-logo" alt="Logotipo A.E.C.A" /></a>
+      </div>
+      <nav class="menu" aria-label="Navegação principal">
+        <button class="menu-botao" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="menu-links">☰</button>
+        <ul class="menu-links" id="menu-links">
+          <li><a href="/">Home</a></li>
+          <li><a href="/quem-somos">Quem somos</a></li>
+          <li><a href="/espetaculos/">Espetáculos</a></li>
+          <li><a href="https://www.instagram.com/direct/t/119143752809428" target="_blank" rel="noopener noreferrer">Contato</a></li>
+        </ul>
+      </nav>
+    </header>
+    <main class="pagina" id="conteudo-principal" tabindex="-1">
       <article class="pagina-conteudo">
         <h1 class="pagina-titulo">Política de Privacidade</h1>
         <div class="page-content"><!--aeca-content-start--><p>Esta página explica como o site do Anchieta Arte Cênica trata informações de visitantes.</p><h3>1. Coleta de dados pessoais</h3><p>No momento, este site não solicita cadastro, não possui formulário próprio e não coleta dados pessoais identificáveis diretamente dos visitantes.</p><h3>2. Cookies e rastreamento</h3><p>O site não utiliza ferramentas próprias de perfilamento de usuários. Recursos técnicos essenciais podem ser usados apenas para funcionamento e segurança da navegação.</p><h3>3. Links externos</h3><p>Algumas páginas podem conter links para plataformas de terceiros, como redes sociais e venda de ingressos. Ao acessar esses serviços, passam a valer as políticas de privacidade de cada plataforma.</p><h3>4. Direitos do titular</h3><p>Nos termos da LGPD, você pode solicitar esclarecimentos sobre tratamento de dados relacionados ao site e seus serviços vinculados.</p><h3>5. Canal de contato</h3><p>Para dúvidas sobre privacidade e dados pessoais, utilize o canal oficial de contato pelo Instagram: <a target="_blank" href="https://www.instagram.com/direct/t/119143752809428" rel="noopener noreferrer">@anchieta_aeca</a>.</p><h3>6. Atualizações desta política</h3><p>Esta página pode ser atualizada a qualquer momento para refletir mudanças legais, técnicas ou institucionais.</p><blockquote><p>Última atualização: 28/05/2026</p></blockquote><p></p><!--aeca-content-end--></div>
       </article>
+    </main>
+    <footer class="rodape">
+      <p class="rodape-direitos">Copyright © 2026 Anchieta Arte Cênica. Todos os direitos reservados.</p>
+      <p class="rodape-cnpj">CNPJ: 06.128.106/0001-51</p>
+      <nav class="rodape-links" aria-label="Links do rodapé">
+        <a href="/">Início</a>
+        <a href="/quem-somos">Quem somos</a>
+        <a href="/espetaculos/">Espetáculos</a>
+        <a href="/cbt">CBT</a>
+        <a href="/politica-de-privacidade">Política de privacidade</a>
+        <a href="https://www.instagram.com/direct/t/119143752809428" target="_blank" rel="noopener noreferrer">Contato</a>
+      </nav>
+    </footer>
+    <script>
+(function () {
+  var button = document.querySelector(".menu-botao");
+  var list = document.getElementById("menu-links");
+  if (!button || !list) return;
+  button.addEventListener("click", function () {
+    var open = list.classList.toggle("aberto");
+    button.setAttribute("aria-expanded", open ? "true" : "false");
+    button.setAttribute("aria-label", open ? "Fechar menu" : "Abrir menu");
+  });
+})();
+</script>
   </body>
 </html>
