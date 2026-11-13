@@ -70,6 +70,24 @@ test("página publicada vai e volta pelo HTML sem perder conteúdo", () => {
   assert.equal(back?.published, true);
 });
 
+test("título com apóstrofo é preservado em metadados HTML", () => {
+  const page = {
+    slug: "espetaculos/2023/gota-d-agua",
+    title: "Gota D'água",
+    content: "",
+    published: true
+  };
+  const html = renderPageDocument(page, { pages: [page], stylesheet });
+  assert.match(html, /<meta name="aeca-page-title" content="Gota D&#39;água"/);
+  assert.equal(parsePageDocument(page.slug, html)?.title, page.title);
+
+  const savedHtml = html.replace(
+    'content="Gota D&#39;água"',
+    'content="Gota D\'água"'
+  );
+  assert.equal(parsePageDocument(page.slug, savedHtml)?.title, page.title);
+});
+
 test("ano da pasta aparece acima do título de espetáculos, sem alterar conteúdo ou arquivos salvos", () => {
   const page = { slug: "espetaculos/2024/exemplo", title: "Exemplo", content: "<p>Texto manual</p>", published: true };
   const options = { pages: [page], stylesheet };

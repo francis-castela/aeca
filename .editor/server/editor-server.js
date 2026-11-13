@@ -190,10 +190,10 @@ function decodeHtmlEntities(value) {
 function readMeta(html, name) {
   const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const match = new RegExp(
-    `<meta\\b(?=[^>]*\\bname=["']${escapedName}["'])[^>]*\\bcontent=["']([^"']*)["'][^>]*>`,
+    `<meta\\b(?=[^>]*\\bname=["']${escapedName}["'])[^>]*\\bcontent=(["'])(.*?)\\1[^>]*>`,
     "i"
   ).exec(html);
-  return match ? decodeHtmlEntities(match[1]) : null;
+  return match ? decodeHtmlEntities(match[2]) : null;
 }
 function extractPageContent(html) {
   const markerStart = "<!--aeca-content-start-->";
@@ -392,17 +392,18 @@ async function listProjectFolders(directory = PROJECT_ROOT, prefix = "") {
 function updateHtmlMeta(html, name, value) {
   const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const pattern = new RegExp(
-    `(<meta\\b(?=[^>]*\\bname=["']${escapedName}["'])[^>]*\\bcontent=["'])([^"']*)(["'][^>]*>)`,
+    `(<meta\\b(?=[^>]*\\bname=["']${escapedName}["'])[^>]*\\bcontent=)(["'])(.*?)\\2([^>]*>)`,
     "i"
   );
   const escapedValue = String(value)
     .replace(/&/g, "&amp;")
     .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
   if (pattern.test(html)) {
-    return html.replace(pattern, (_, prefix, _previous, suffix) =>
-      `${prefix}${escapedValue}${suffix}`
+    return html.replace(pattern, (_, prefix, quote, _previous, suffix) =>
+      `${prefix}${quote}${escapedValue}${quote}${suffix}`
     );
   }
   return html.replace(/<head\b[^>]*>/i, (head) =>

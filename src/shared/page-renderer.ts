@@ -871,10 +871,10 @@ function decodeHtmlEntities(value: string): string {
 function metaContent(html: string, name: string): string | null {
   const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const match = new RegExp(
-    `<meta\\b(?=[^>]*\\bname=["']${escapedName}["'])[^>]*\\bcontent=["']([^"']*)["'][^>]*>`,
+    `<meta\\b(?=[^>]*\\bname=["']${escapedName}["'])[^>]*\\bcontent=(["'])(.*?)\\1[^>]*>`,
     "i"
   ).exec(html);
-  return match ? decodeHtmlEntities(match[1]) : null;
+  return match ? decodeHtmlEntities(match[2]) : null;
 }
 
 function elementContent(html: string, tag: string, attributePattern: RegExp): string | null {
