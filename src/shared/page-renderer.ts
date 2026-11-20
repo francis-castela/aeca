@@ -680,15 +680,10 @@ export function linkPeopleInTables(html: string, people: PersonLink[]): string {
   if (people.length === 0) return html;
   const byName = new Map<string, string>();
   for (const person of people) byName.set(person.name.toLowerCase(), person.url);
-  const names = [...byName.keys()]
-    .map((name) => escapeHtml(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+"))
-    .sort((a, b) => b.length - a.length);
-  const matcher = new RegExp(
-    `(?<![\\p{L}\\p{N}])(?:${names.join("|")})(?![\\p{L}\\p{N}])`,
-    "giu"
-  );
+  
   let cells = 0;
   let anchors = 0;
+  
   return html
     .split(/(<[^>]*>)/)
     .map((part) => {
@@ -703,12 +698,34 @@ export function linkPeopleInTables(html: string, people: PersonLink[]): string {
         return part;
       }
       if (cells === 0 || anchors > 0) return part;
-      return part.replace(matcher, (found) => {
-        const url = byName.get(decodeEntities(found).replace(/\s+/g, " ").toLowerCase());
-        return url
-          ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${found}</a>`
-          : found;
-      });
+      
+      // Processa cada nome na ordem de mais longo para mais curto
+      const sortedNames = [...byName.keys()].sort((a, b) => b.length - a.length);
+      let result = part;
+      
+      for (const personName of sortedNames) {
+        // Cria um regex que procura apenas o nome completo (com espaços ao redor permitidos)
+        // e não como substring de um nome maior
+        const escaped = personName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const regex = new RegExp(
+          `^\\s*${escaped}\\s*$`,
+          "i"
+        );
+        
+        // Tenta fazer match do conteúdo inteiro da célula
+        if (regex.test(result)) {
+          const url = byName.get(personName);
+          const trimmed = result.trim();
+          const leadingSpace = result.length - result.trimStart().length;
+          const trailingSpace = result.length - result.trimEnd().length;
+          result = " ".repeat(leadingSpace) + 
+                   `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${trimmed}</a>` +
+                   " ".repeat(trailingSpace);
+          break; // Encontrou, pode sair
+        }
+      }
+      
+      return result;
     })
     .join("");
 }
