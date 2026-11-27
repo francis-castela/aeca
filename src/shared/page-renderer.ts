@@ -715,13 +715,15 @@ export function linkPeopleInTables(html: string, people: PersonLink[]): string {
         // Tenta fazer match do conteúdo inteiro da célula
         if (regex.test(result)) {
           const url = byName.get(personName);
-          const trimmed = result.trim();
-          const leadingSpace = result.length - result.trimStart().length;
-          const trailingSpace = result.length - result.trimEnd().length;
-          result = " ".repeat(leadingSpace) + 
-                   `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${trimmed}</a>` +
-                   " ".repeat(trailingSpace);
-          break; // Encontrou, pode sair
+          if (url) {
+            const trimmed = result.trim();
+            const leadingSpace = result.length - result.trimStart().length;
+            const trailingSpace = result.length - result.trimEnd().length;
+            result = " ".repeat(leadingSpace) + 
+                     `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${trimmed}</a>` +
+                     " ".repeat(trailingSpace);
+            break; // Encontrou, pode sair
+          }
         }
       }
       

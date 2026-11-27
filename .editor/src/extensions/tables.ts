@@ -227,6 +227,16 @@ export const InfoboxTableResize = Extension.create({
                   );
                   widths[leftColumn] = constrained;
                   widths[leftColumn + 1] = pairWidth - constrained;
+                  
+                  // Garantir que a soma das larguras não ultrapasse availableWidth
+                  const totalWidth = widths.reduce((sum, w) => sum + w, 0);
+                  if (totalWidth > availableWidth) {
+                    const scale = availableWidth / totalWidth;
+                    for (let i = 0; i < widths.length; i++) {
+                      widths[i] = widths[i] * scale;
+                    }
+                  }
+                  
                   columns.forEach((column, index) => {
                     column.style.width = `${widths[index]}px`;
                   });
@@ -361,6 +371,16 @@ export const InfoboxTableResize = Extension.create({
                 );
                 widths[leftColumn] = constrained;
                 widths[leftColumn + 1] = pairWidth - constrained;
+                
+                // Garantir que a soma das larguras não ultrapasse availableWidth
+                const totalWidth = widths.reduce((sum, w) => sum + w, 0);
+                if (totalWidth > availableWidth) {
+                  const scale = availableWidth / totalWidth;
+                  for (let i = 0; i < widths.length; i++) {
+                    widths[i] = widths[i] * scale;
+                  }
+                }
+                
                 columns.forEach((column, i) => {
                   column.style.width = `${widths[i]}px`;
                 });
