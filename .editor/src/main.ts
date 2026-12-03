@@ -40,7 +40,7 @@ import {
 import { EDITOR_TEMPLATE } from "./template";
 import { clearDraft, describeDraftAge, loadDraft, saveDraft } from "./drafts";
 import { libraryImagesIn, reviewDocument } from "./review";
-import { openDescribeDialog, openReviewDialog } from "./review-dialog";
+import { openReviewDialog } from "./review-dialog";
 import { openOgDialog, type OgSource } from "./og-dialog";
 import { fetchImageBlob, saveOgImage } from "./og-image";
 import { compressImage } from "./compress";
@@ -282,9 +282,6 @@ galleryToolbar.innerHTML = `
   </button>
   <button type="button" data-gallery-action="after" title="Mover a foto para frente">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><span class="tool-label">Foto para frente</span>
-  </button>
-  <button type="button" data-gallery-action="alt" title="Descrever a foto (texto alternativo)">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18 12 5l7 13M8 14h8"/></svg><span class="tool-label">Descrição</span>
   </button>
   <button type="button" data-gallery-action="remove-photo" title="Remover a foto selecionada">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg><span class="tool-label">Remover foto</span>
@@ -560,7 +557,12 @@ editor = new Editor({
       types: ["heading", "paragraph"],
     }),
     InfoboxTableResize,
-    Image.configure({
+    Image.extend({
+      addAttributes() {
+        const { alt: _alt, ...attributes } = this.parent?.() ?? {};
+        return attributes;
+      }
+    }).configure({
       inline: false,
       allowBase64: false
     }),
@@ -1463,10 +1465,10 @@ function findActiveGallery(): { node: ProseMirrorNode; pos: number } | null {
 // Insere fotos: se o cursor está numa galeria, acrescenta ao final dela;
 // senão cria uma galeria já com as fotos (nunca uma galeria vazia, em que
 // não seria possível digitar nem inserir nada).
-function insertGalleryImages(images: { src: string; alt: string }[]): void {
-  const nodes = images.map(({ src, alt }) => ({
+function insertGalleryImages(images: PickedImage[]): void {
+  const nodes = images.map(({ src }) => ({
     type: "image",
-    attrs: { src, alt }
+    attrs: { src }
   }));
   const active = findActiveGallery();
   let inserted: boolean;
@@ -1503,12 +1505,12 @@ function pickGalleryPhotos(): void {
   input.addEventListener("change", async () => {
     const files = [...(input.files ?? [])];
     if (files.length === 0) return;
-    const uploaded: { src: string; alt: string }[] = [];
+    const uploaded: PickedImage[] = [];
     const previousStatus = saveStatus.textContent;
     try {
       for (const [index, file] of files.entries()) {
         saveStatus.textContent = `Enviando foto ${index + 1} de ${files.length}...`;
-        uploaded.push({ src: await uploadImageFile(file), alt: file.name });
+        uploaded.push({ src: await uploadImageFile(file) });
       }
     } catch (error) {
       console.error("Erro ao enviar fotos da galeria:", error);
@@ -1531,7 +1533,7 @@ function pickGalleryPhotos(): void {
   });
   input.click();
 }
-type PickedImage = { src: string; alt: string };
+type PickedImage = { src: string };
 function pickFromComputer(multiple: boolean): Promise<PickedImage[]> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
@@ -1546,7 +1548,7 @@ function pickFromComputer(multiple: boolean): Promise<PickedImage[]> {
       try {
         for (const [index, file] of files.entries()) {
           saveStatus.textContent = `Enviando imagem ${index + 1} de ${files.length}...`;
-          uploaded.push({ src: await uploadImageFile(file), alt: "" });
+          uploaded.push({ src: await uploadImageFile(file) });
         }
       } catch (error) {
         notify(
@@ -1561,7 +1563,7 @@ function pickFromComputer(multiple: boolean): Promise<PickedImage[]> {
 }
 function pickFromLibrary(): Promise<PickedImage[]> {
   return new Promise((resolve) => {
-    setMediaPickHandler((item) => resolve([{ src: item.url, alt: "" }]));
+    setMediaPickHandler((item) => resolve([{ src: item.url }]));
     onMediaDialogClose(() => resolve([]));
     void openMediaLibrary();
   });
@@ -1594,7 +1596,7 @@ async function pickFromUrl(): Promise<PickedImage[]> {
       });
     }
   );
-  return url ? [{ src: url, alt: "" }] : [];
+  return url ? [{ src: url }] : [];
 }
 async function chooseImages(multiple: boolean): Promise<PickedImage[]> {
   type ImageSource = { source: "computer"; images: Promise<PickedImage[]> }
@@ -1653,7 +1655,7 @@ function updateGalleryToolbar(): void {
   }
 }
 function imageNodes(images: PickedImage[]): { type: string; attrs: PickedImage }[] {
-  return images.map(({ src, alt }) => ({ type: "image", attrs: { src, alt } }));
+  return images.map(({ src }) => ({ type: "image", attrs: { src } }));
 }
 function addGalleryPhotos(images: PickedImage[]): void {
   if (images.length === 0) return;
@@ -1759,18 +1761,6 @@ galleryToolbar.querySelectorAll<HTMLButtonElement>("[data-gallery-action]").forE
     } else if (action === "remove-photo") {
       editor.view.dispatch(editor.state.tr.delete(ctx.photoPos, ctx.photoPos + 1));
       editor.commands.focus();
-    } else if (action === "alt") {
-      const image = editor.state.doc.nodeAt(ctx.photoPos);
-      const text = await askText(
-        "Descrição da foto",
-        "Descreva a foto para quem não consegue vê-la",
-        (image?.attrs.alt as string) ?? ""
-      );
-      if (text !== null && image) {
-        editor.view.dispatch(
-          editor.state.tr.setNodeMarkup(ctx.photoPos, undefined, { ...image.attrs, alt: text })
-        );
-      }
     } else if (action === "before" || action === "after") {
       const moved = moveSibling(ctx.photoPos, action === "before" ? -1 : 1);
       if (moved !== null) {
@@ -1945,7 +1935,7 @@ insertMenu.querySelectorAll<HTMLButtonElement>("[data-insert]").forEach((button)
             const inserted = editor
               .chain()
               .focus()
-              .setImage({ src, alt: file.name })
+              .setImage({ src })
               .run();
             if (!inserted) {
               throw new Error("A imagem foi enviada à biblioteca, mas não pôde ser inserida aqui. Escolha outro lugar no documento.");
@@ -2332,27 +2322,14 @@ async function chooseDocumentLocation(): Promise<{ slug: string; title: string }
   }
   return { slug, title };
 }
-function imageNodesInDocument(): { pos: number; src: string; alt: string }[] {
-  const found: { pos: number; src: string; alt: string }[] = [];
+function imageNodesInDocument(): { pos: number; src: string }[] {
+  const found: { pos: number; src: string }[] = [];
   editor.state.doc.descendants((node, pos) => {
     if (node.type.name === "image") {
-      found.push({ pos, src: String(node.attrs.src ?? ""), alt: String(node.attrs.alt ?? "") });
+      found.push({ pos, src: String(node.attrs.src ?? "") });
     }
   });
   return found;
-}
-async function describeImages(): Promise<void> {
-  const missing = imageNodesInDocument().filter((image) => !image.alt.trim());
-  if (!missing.length) return;
-  const texts = await openDescribeDialog(missing);
-  if (!texts) return;
-  const transaction = editor.state.tr;
-  missing.forEach((image, index) => {
-    if (!texts[index]) return;
-    const node = editor.state.doc.nodeAt(image.pos);
-    if (node) transaction.setNodeMarkup(image.pos, undefined, { ...node.attrs, alt: texts[index] });
-  });
-  editor.view.dispatch(transaction);
 }
 async function optimizeImages(sources: string[]): Promise<void> {
   saveStatus.textContent = "Otimizando fotos...";
@@ -2410,8 +2387,7 @@ async function reviewBeforePublish(title: string, slug: string): Promise<boolean
     const choice = await openReviewDialog(issues);
     if (choice === null) return false;
     if (choice === "publish") return true;
-    if (choice === "describe-images") await describeImages();
-    else if (choice === "edit-people") {
+    if (choice === "edit-people") {
       const names = issues.find((issue) => issue.fix === "edit-people")?.names ?? [];
       if (await openPeopleDialog(names)) await refreshPeople();
     } else {

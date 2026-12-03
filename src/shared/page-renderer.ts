@@ -252,7 +252,7 @@ function sanitizeAttributes(tag: string, raw: string): string {
       clean = value;
     } else if (tag === "img" && name === "src" && isSafeUrl(value, false)) {
       clean = value;
-    } else if (tag === "img" && (name === "alt" || name === "title")) {
+    } else if (tag === "img" && name === "title") {
       clean = value;
     } else if (
       tag === "img" &&
@@ -485,10 +485,9 @@ const PAGE_SCRIPT = `<script>
     overlay.className = "aeca-lightbox";
     overlay.setAttribute("role", "dialog");
     overlay.setAttribute("aria-modal", "true");
-    overlay.setAttribute("aria-label", source.alt || "Imagem ampliada");
+    overlay.setAttribute("aria-label", "Imagem ampliada");
     var clone = document.createElement("img");
     clone.src = source.currentSrc || source.src;
-    clone.alt = source.alt;
     clone.style.objectFit = getComputedStyle(source).objectFit;
     place(clone, { left: from.left, top: from.top, width: from.width, height: from.height });
     var close = document.createElement("button");

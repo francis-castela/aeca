@@ -18,7 +18,6 @@ export type Show = {
   title: string;
   summary: string;
   poster: string | null;
-  posterAlt: string;
   search: string;
 };
 
@@ -88,7 +87,6 @@ export function showFromPage(page: ShowSource): Show | null {
     title,
     summary,
     poster: source ? decode(source) : null,
-    posterAlt: decode(/\balt=["']([^"']*)["']/i.exec(image)?.[1] ?? "") || `Cartaz de ${title}`,
     search: normalizeSearch(`${title} ${summary} ${people}`)
   };
 }
@@ -105,7 +103,7 @@ export function collectShows(pages: ShowSource[]): Show[] {
 
 function renderShow(show: Show): string {
   const poster = show.poster
-    ? `<img class="cartaz-img" src="${escape(show.poster)}" alt="${escape(show.posterAlt)}" loading="lazy" decoding="async">`
+    ? `<img class="cartaz-img" src="${escape(show.poster)}" loading="lazy" decoding="async">`
     : `<span class="cartaz-img cartaz-sem-imagem" aria-hidden="true">Sem cartaz</span>`;
   const summary = show.summary
     ? `<span class="cartaz-resumo">${escape(show.summary)}</span>`

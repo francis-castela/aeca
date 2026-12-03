@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   parsePageDocument,
   renderPageDocument,
@@ -7,6 +10,7 @@ import {
   type PageRecord
 } from "../../src/shared/page-renderer.ts";
 import { collectShows, normalizeSearch } from "../../src/shared/shows-listing.ts";
+import { loadPages } from "../../scripts/vite-pages.ts";
 import { fitWithin } from "../src/og-image.ts";
 
 const sheet = { href: "/s.css" };
@@ -42,6 +46,14 @@ test("listagem ignora rascunhos, outras pastas e a própria página de índice",
     "espetaculos/2026/buteco-parada-dura",
     "espetaculos/2025/antigo"
   ]);
+});
+
+test("cartazes locais da listagem apontam para arquivos existentes", () => {
+  const missing = collectShows(loadPages())
+    .filter((item) => item.poster?.startsWith("/media/"))
+    .filter((item) => !existsSync(resolve(fileURLToPath(new URL("../..", import.meta.url)), `.${item.poster}`)))
+    .map((item) => `${item.slug}: ${item.poster}`);
+  assert.deepEqual(missing, []);
 });
 
 test("espetaculos/index recebe a lista automática e a busca; outras páginas não", () => {

@@ -20,7 +20,7 @@ export function openOgDialog(
       <h2>Imagem de compartilhamento</h2>
       <p>É a imagem que aparece quando o link da página é enviado por WhatsApp, Facebook e outras redes.</p>
       <figure class="og-preview">
-        <img data-og-preview src="${initial}" alt="Imagem de compartilhamento atual" />
+        <img data-og-preview src="${initial}" />
         <figcaption data-og-info>${
           currentPath ? "Imagem atual desta página." : "Padrão: logo da A.E.C.A."
         }</figcaption>

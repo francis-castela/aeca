@@ -81,7 +81,7 @@ mediaPreviewDialog.innerHTML = `
       <button type="button" data-preview-close>Fechar</button>
     </div>
   </div>
-  <img data-preview-image alt="Visualização da imagem">
+  <img data-preview-image>
   <p data-preview-info></p>
 `;
 document.body.append(mediaPreviewDialog);
@@ -133,10 +133,7 @@ mediaPreviewDialog
       .getEditor()
       .chain()
       .focus()
-      .setImage({
-        src: selectedPreviewItem.url,
-        alt: selectedPreviewItem.name
-      })
+      .setImage({ src: selectedPreviewItem.url })
       .run();
     if (!inserted) {
       mediaPreviewInfo.textContent = "Não foi possível inserir a imagem neste lugar. Feche a biblioteca e escolha outro lugar no documento.";
@@ -354,7 +351,6 @@ export async function openMediaLibrary(): Promise<void> {
       button.title = `Inserir ${item.name}`;
       const image = document.createElement("img");
       image.src = item.url;
-      image.alt = item.name;
       image.loading = "lazy";
       const filename = document.createElement("span");
       filename.textContent = item.name;
@@ -425,7 +421,6 @@ export async function openMediaLibrary(): Promise<void> {
         };
         mediaPreviewName.textContent = item.name;
         mediaPreviewImage.src = item.url;
-        mediaPreviewImage.alt = item.name;
         mediaPreviewInfo.textContent = `Tamanho do arquivo: ${formatFileSize(item.size)}. Carregando dimensões...`;
         mediaPreviewImage.onload = () => {
           mediaPreviewInfo.textContent =

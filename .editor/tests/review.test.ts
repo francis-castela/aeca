@@ -14,11 +14,9 @@ test("título vazio é erro", () => {
   assert.equal(issues[0].level, "erro");
 });
 
-test("fotos sem texto alternativo são avisadas", () => {
-  const html = '<p>a</p><img src="/media/a.png" alt=""><img src="/media/b.png" alt="Cena"><img src="/media/c.png">';
-  const issue = reviewDocument({ ...base, html }).find((i) => i.id === "alt");
-  assert.ok(issue);
-  assert.match(issue.message, /^2 fotos/);
+test("fotos sem texto alternativo não geram aviso de descrição", () => {
+  const html = '<p>a</p><img src="/media/a.png"><img src="/media/b.png">';
+  assert.deepEqual(reviewDocument({ ...base, html }), []);
 });
 
 test("links vazios são erro e links internos desconhecidos são aviso", () => {

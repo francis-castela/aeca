@@ -49,9 +49,11 @@ que abre um editor de texto do terminal), use o nome equivalente `aeca-editor` o
 - Não existe salvamento automático no projeto: o trabalho só vai para o site quando for **publicado**. Mas o editor
   guarda uma **cópia de segurança neste navegador** a cada pausa na digitação; ao reabrir, oferece “Recuperar
   alterações?”. Ao fechar a aba com alterações não publicadas, o navegador avisa.
-- **Revisar antes de publicar:** ao publicar, o editor confere título, fotos sem descrição, links vazios ou para
-  páginas inexistentes e fotos pesadas. Cada problema vem com um botão (“Descrever fotos”, “Otimizar fotos”);
+- **Revisar antes de publicar:** ao publicar, o editor confere título, links vazios ou para
+  páginas inexistentes e fotos pesadas. Quando disponível, cada problema vem com uma ação (“Otimizar fotos”);
   é possível voltar e corrigir ou “Publicar mesmo assim”.
+- As imagens das páginas são publicadas sem atributo `alt`; leitores de tela não recebem uma descrição textual
+  da imagem e o navegador pode mostrar o endereço do arquivo se ela não carregar.
 - **Fotos enviadas** acima de 1 MB são reduzidas automaticamente (lado maior de 2000 px, WebP/JPEG).
 - O editor identifica JPG, PNG, WebP e GIF pelo conteúdo, inclusive quando a extensão do arquivo não corresponde
   ao formato. Se uma imagem não puder ser enviada, o motivo aparece em um aviso na tela.
@@ -73,7 +75,7 @@ Cada bloco mostra uma barra própria, com o nome do bloco e botões com texto, q
 | Bloco | O que é | Ações da barra |
 |---|---|---|
 | **Infobox** | Quadro lateral como o das biografias da Wikipédia | Esquerda/direita, imagem, remover |
-| **Galeria de fotos** | Carrossel estilo Instagram; a imagem aparece inteira dentro do quadro | Adicionar (computador, biblioteca, URL), **Organizar fotos** para ver e arrastar miniaturas ou usar as setas, descrição, remover foto, excluir galeria |
+| **Galeria de fotos** | Carrossel estilo Instagram; a imagem aparece inteira dentro do quadro | Adicionar (computador, biblioteca, URL), **Organizar fotos** para ver e arrastar miniaturas ou usar as setas, remover foto, excluir galeria |
 | **Grade de cards** | Cards de apoiadores (categoria, nome, instituição, logo) | Arraste a alça no canto do card para mudar sua posição; também é possível usar os botões Mover. Adicionar, logo, remover |
 | **Botão** | Botão chamativo: ingresso, WhatsApp, e-mail, telefone ou link; texto e cor livres | Editar botão, remover (também: duplo clique no botão) |
 | **Vídeo** (Inserir → Vídeo) | Vídeo do YouTube ou Vimeo por link, com descrição para leitores de tela; só esses dois sites são aceitos | Selecionar o bloco e apagar |
@@ -116,7 +118,7 @@ Cada bloco mostra uma barra própria, com o nome do bloco e botões com texto, q
   src/compress.ts           redução de fotos no navegador (canvas)
   src/drafts.ts             cópia de segurança no localStorage (funções puras, testadas)
   src/review.ts             regras da revisão antes de publicar (função pura, testada)
-  src/review-dialog.ts      diálogos da revisão e “Descrever fotos”
+  src/review-dialog.ts      diálogo da revisão
   src/extensions/           nós/extensões Tiptap: blocks (Callout, Card, CardGrid, PhotoGallery, Infobox),
                             tables, editing (ParagraphClass, EmptyPlaceholder), formatting-marks
   src/blocks/action-button.ts  nó Tiptap do botão especial

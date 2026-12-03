@@ -2,11 +2,10 @@ import { openModal } from "./dialogs";
 import { escapeHtml } from "./util";
 import type { ReviewIssue } from "./review";
 
-export type ReviewChoice = "publish" | "optimize-images" | "describe-images" | "edit-people";
+export type ReviewChoice = "publish" | "optimize-images" | "edit-people";
 
 const FIX_LABELS: Record<NonNullable<ReviewIssue["fix"]>, string> = {
   "optimize-images": "Otimizar fotos",
-  "describe-images": "Descrever fotos",
   "edit-people": "Adicionar à lista"
 };
 
@@ -45,44 +44,6 @@ export function openReviewDialog(issues: ReviewIssue[]): Promise<ReviewChoice | 
           const fix = issues[Number(button.dataset.fix)].fix;
           if (fix) finish(fix);
         });
-      });
-    }
-  );
-}
-
-/** Pede uma descrição para cada foto sem texto alternativo. */
-export function openDescribeDialog(
-  images: { src: string }[]
-): Promise<string[] | null> {
-  const rows = images
-    .map(
-      (image, index) => `<div class="describe-row">
-        <img src="${escapeHtml(image.src)}" alt="" />
-        <label for="describe-${index}">Descrição da foto ${index + 1}</label>
-        <input id="describe-${index}" type="text" placeholder="Ex.: Atores em cena no palco" />
-      </div>`
-    )
-    .join("");
-  return openModal<string[]>(
-    "review-dialog describe-dialog",
-    `<form novalidate>
-      <h2>Descrever fotos</h2>
-      <p>Escreva, em poucas palavras, o que aparece em cada foto. Deixe em branco para pular.</p>
-      <div class="describe-list">${rows}</div>
-      <div class="app-dialog-actions">
-        <button type="button" data-cancel>Cancelar</button>
-        <button type="submit" class="primary">Salvar descrições</button>
-      </div>
-    </form>`,
-    (dialog, finish) => {
-      dialog.querySelector("[data-cancel]")!.addEventListener("click", () => finish(null));
-      dialog.querySelector("form")!.addEventListener("submit", (event) => {
-        event.preventDefault();
-        finish(
-          [...dialog.querySelectorAll<HTMLInputElement>(".describe-row input")].map((input) =>
-            input.value.trim()
-          )
-        );
       });
     }
   );

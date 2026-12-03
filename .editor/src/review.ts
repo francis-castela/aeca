@@ -11,7 +11,7 @@ export type ReviewIssue = {
   level: "erro" | "aviso";
   message: string;
   /** Ação oferecida ao usuário, quando houver. */
-  fix?: "optimize-images" | "describe-images" | "edit-people";
+  fix?: "optimize-images" | "edit-people";
   /** Imagens envolvidas (endereços), quando a ação for sobre imagens. */
   images?: string[];
   /** Nomes envolvidos, quando a ação for sobre a lista de pessoas. */
@@ -106,21 +106,6 @@ export function reviewDocument(input: ReviewInput): ReviewIssue[] {
   const text = html.replace(/<[^>]*>/g, "").trim();
   if (!text && !/<img[\s>]/i.test(html)) {
     issues.push({ id: "empty", level: "aviso", message: "A página está vazia." });
-  }
-
-  const missingAlt = [...html.matchAll(/<img\b[^>]*>/gi)].filter(
-    (match) => !(attribute(match[0], "alt") ?? "").trim()
-  );
-  if (missingAlt.length) {
-    issues.push({
-      id: "alt",
-      level: "aviso",
-      message:
-        missingAlt.length === 1
-          ? "1 foto está sem descrição (o texto que leitores de tela leem para quem não enxerga a imagem)."
-          : `${missingAlt.length} fotos estão sem descrição (o texto que leitores de tela leem para quem não enxerga a imagem).`,
-      fix: "describe-images"
-    });
   }
 
   const slugs = new Set(input.pageSlugs);

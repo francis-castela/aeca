@@ -24,10 +24,9 @@ export function organizeGallery(gallery: ProseMirrorNode): Promise<number[] | nu
           item.draggable = true;
           const preview = document.createElement("img");
           preview.src = String(image.attrs.src);
-          preview.alt = "";
           const label = document.createElement("span");
           label.className = "gallery-order-label";
-          label.textContent = `${index + 1}. ${image.attrs.alt || "Foto sem descrição"}`;
+          label.textContent = `Foto ${index + 1}`;
           const controls = document.createElement("div");
           controls.className = "gallery-order-controls";
           for (const [direction, text] of [[-1, "←"], [1, "→"]] as const) {

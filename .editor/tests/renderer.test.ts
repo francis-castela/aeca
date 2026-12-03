@@ -30,6 +30,29 @@ test("sanitizeContent remove scripts, eventos e links perigosos", () => {
   assert.ok(clean.includes('href="https://ok.com"'));
 });
 
+test("imagens não recebem alt nas páginas salvas, publicadas ou na prévia", () => {
+  const page = {
+    slug: "espetaculos/2026/exemplo",
+    title: "Exemplo",
+    content: `<aside data-infobox="true"><img src="/media/a.webp" alt='Nome antigo' title="Cartaz"></aside><img alt="" src="/media/b.webp"><img alt=antigo src="/media/c.webp">`,
+    published: true
+  };
+  const index = { slug: "espetaculos/index", title: "Espetáculos", content: "", published: true };
+  const options = { pages: [page, index], stylesheet };
+  for (const html of [
+    renderPageDocument(page, { ...options, stored: true }),
+    renderPageDocument(page, options),
+    renderPageDocument(page, { ...options, preview: true }),
+    renderPageDocument(index, options)
+  ]) {
+    for (const image of html.matchAll(/<img\b[^>]*>/gi)) {
+      assert.doesNotMatch(image[0], /\salt(?:\s|=|\/?>)/i);
+    }
+    assert.doesNotMatch(html, /clone\.alt\s*=/);
+  }
+  assert.match(sanitizeContent(page.content), /title="Cartaz"/);
+});
+
 test("altura de linha da tabela é preservada, mas só em px", () => {
   const clean = sanitizeContent(
     '<table><tbody><tr style="height: 90px"><td>a</td></tr><tr style="height: expression(x)"><td>b</td></tr></tbody></table>'
