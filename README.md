@@ -1,6 +1,25 @@
-# A.E.C.A. — site e editor
+# A.E.C.A. — memória e teatro
 
-Site estático (Vite + TypeScript) publicado no GitHub Pages e editor editorial local (Tiptap).
+O [site do A.E.C.A](http://aeca.com.br/) reúne e compartilha a história, os espetáculos e as atividades dos
+Alunos do Exercício Cênico Anchieta. Além das páginas dos espetáculos, o site apresenta informações sobre o grupo,
+o Curso Básico de Teatro e a história do Anchieta Arte Cênica.
+
+## Por que o site foi criado
+
+O site foi criado em 2023 por Francis Castela para catalogar o que a A.E.C.A já fez e evitar que essas informações
+se percam com o tempo. Ao reunir registros de espetáculos, pessoas e atividades em um só lugar, o projeto preserva a
+memória do grupo e a torna acessível para quem quiser conhecê-la.
+
+O acervo continua sendo construído: cada página publicada contribui para registrar essa trajetória.
+
+## Sobre o projeto
+
+Este repositório contém o site estático, publicado no GitHub Pages, e um editor editorial local para criar e
+atualizar suas páginas. O site usa Vite e TypeScript; o editor usa Tiptap. O site publicado não depende do
+servidor local do editor.
+
+As próximas seções trazem orientações para a manutenção do projeto. Para instruções de uso do editor, consulte
+o [README do editor](./.editor/README.md).
 
 ## Princípio de usabilidade do editor
 
