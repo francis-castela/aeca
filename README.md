@@ -1,5 +1,3 @@
-# A.E.C.A. — memória e teatro
-
 O [site do A.E.C.A](http://aeca.com.br/) reúne e compartilha a história, os espetáculos e as atividades dos
 Alunos do Exercício Cênico Anchieta. Além das páginas dos espetáculos, o site apresenta informações sobre o grupo,
 o Curso Básico de Teatro e a história do Anchieta Arte Cênica.
